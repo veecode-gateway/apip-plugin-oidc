@@ -32,6 +32,28 @@ function M.authorize(url)
 end
 
 
+-- Logs in through the authorization code flow on a Kong route; returns the
+-- session cookie.
+function M.log_in(client, host)
+  -- Each body is read so the next request can reuse the connection.
+  local res = client:get("/anything", { headers = { host = host } })
+  res:read_body()
+  assert(res.status == 302, "expected a redirect to the provider, got " .. res.status)
+  local authorize = res.headers["Location"]
+  assert(authorize:find(M.BASE .. "/authorize?", 1, true), authorize)
+  local state_cookie = M.cookies(res)
+
+  local callback = M.authorize(authorize)
+  local path = assert(callback:match("^https?://[^/]+(/.*)$"), callback)
+
+  res = client:get(path, { headers = { host = host, cookie = state_cookie } })
+  res:read_body()
+  assert(res.status == 302, "callback answered " .. res.status)
+  assert(res.headers["Location"] == "/anything", res.headers["Location"])
+  return M.cookies(res)
+end
+
+
 -- "name=value" of every Set-Cookie in a response, joined for a Cookie header.
 function M.cookies(res)
   local set = res.headers["Set-Cookie"]

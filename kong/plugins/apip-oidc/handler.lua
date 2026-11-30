@@ -172,6 +172,7 @@ end
 
 function OidcHandler:access(config)
   local oidcConfig = utils.get_options(config, ngx)
+  utils.clearIdentityHeaders(oidcConfig)
 
   -- partial support for plugin chaining: allow skipping requests, where higher priority
   -- plugin has already set the credentials. The 'config.anomyous' approach to define
