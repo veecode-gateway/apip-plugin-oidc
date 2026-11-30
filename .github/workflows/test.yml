@@ -1,0 +1,10 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+
+jobs:
+  test:
+    uses: veecode-gateway/apip-plugins/.github/workflows/test-plugin.yml@main
