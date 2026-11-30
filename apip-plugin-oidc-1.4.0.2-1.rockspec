@@ -1,19 +1,21 @@
 package = "apip-plugin-oidc"
-version = "1.4.0.1-1"
+version = "1.4.0.2-1"
 supported_platforms = { "linux", "macosx" }
 
 source = {
   url = "git+https://github.com/veecode-gateway/apip-plugin-oidc.git",
-  tag = "v1.4.0.1",
+  tag = "v1.4.0.2",
 }
 
 description = {
-  summary = "Kong Gateway plugin for OpenID Connect (apip-oidc)",
+  summary = "Kong Gateway plugins for OpenID Connect (apip-oidc) and role-based access control on top of it (apip-oidc-acl)",
   detailed = [[
     apip-oidc makes Kong an OpenID Connect relying party (authorization code
     flow with sessions) and validates bearer tokens by introspection or as
-    JWTs, on top of lua-resty-openidc. VeeCode APIP fork of
-    revomatico/kong-oidc (itself a fork of nokia/kong-oidc).
+    JWTs, on top of lua-resty-openidc. apip-oidc-acl allows or denies
+    requests by the roles in the claims apip-oidc authenticated. VeeCode APIP
+    fork of revomatico/kong-oidc (itself a fork of nokia/kong-oidc) and
+    pravin-raha/kong-plugin-oidc-acl.
   ]],
   homepage = "https://github.com/veecode-gateway/apip-plugin-oidc",
   license = "Apache-2.0",
@@ -36,5 +38,7 @@ build = {
     ["kong.plugins.apip-oidc.schema"] = "kong/plugins/apip-oidc/schema.lua",
     ["kong.plugins.apip-oidc.session"] = "kong/plugins/apip-oidc/session.lua",
     ["kong.plugins.apip-oidc.utils"] = "kong/plugins/apip-oidc/utils.lua",
+    ["kong.plugins.apip-oidc-acl.handler"] = "kong/plugins/apip-oidc-acl/handler.lua",
+    ["kong.plugins.apip-oidc-acl.schema"] = "kong/plugins/apip-oidc-acl/schema.lua",
   },
 }

@@ -2,6 +2,28 @@
 
 All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.com/revomatico/kong-oidc), itself a fork of [nokia/kong-oidc](https://github.com/nokia/kong-oidc). Both upstreams are archived. This fork starts from revomatico's `v1.4.0-1` (commit `1b67d1a`); the handler `VERSION` stays upstream's `1.3.0`.
 
+## 1.4.0.2
+
+Adds `apip-oidc-acl`, from [pravin-raha/kong-plugin-oidc-acl](https://github.com/pravin-raha/kong-plugin-oidc-acl) `v1.0-5` (handler `VERSION` `1.0.5`, upstream's `1.0-5` in the form Kong accepts). For `apip-oidc-acl`, lists every change on top of upstream.
+
+### Security
+
+- `apip-oidc-acl` decides on the claims `apip-oidc` authenticated, never on a request header. Upstream read the roles from the `X-Userinfo` header, so on a request `oidc` did not authenticate (a path in `filters`, `skip_already_auth_requests`, or no `oidc` on the route) a client could send its own header with any role and pass. Such requests are now denied.
+
+### Added
+
+- `apip-oidc-acl`: allows or denies requests by the user's roles. Enable it with `KONG_PLUGINS=bundled,apip-oidc,apip-oidc-acl`; it only works on a route or service that also has `apip-oidc`.
+- `apip-oidc-acl`: `roles_claim` sets where the roles are, as a dotted path into the claims (default `realm_access.roles`, Keycloak's realm roles). The claim may be a list or a string of names separated by commas or spaces.
+- `apip-oidc`: keeps the claims it authenticated (the userinfo, else the ID token, the introspection result or the verified JWT) in `kong.ctx.shared.apip_oidc_userinfo`, whether or not `disable_userinfo_header` is set.
+- Specs for `apip-oidc-acl`, and specs that run both plugins in Kong against a stub introspection endpoint, including spoofed `X-Userinfo` headers.
+
+### Changed
+
+- `apip-oidc-acl`: `blacklist` works. Upstream accepted it but only read `whitelist`, so a blacklist-only configuration failed with a 500.
+- `apip-oidc-acl`: claims without the roles claim, or with a value that is not a list or a string, are denied instead of failing with a 500.
+- `apip-oidc-acl`: `userinfo_header_name` is removed; it has no use now that roles do not come from a header.
+- `apip-oidc-acl`: its functions are local; upstream defined three globals.
+
 ## 1.4.0.1
 
 First release as `apip-plugin-oidc`.

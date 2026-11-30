@@ -1,59 +1,80 @@
 local ACL = {
-    PRIORITY = 950,
-    VERSION = "1.0-5",
+  PRIORITY = 950,
+  VERSION = "1.0.5",
 }
-local cjson = require("cjson")
 
-function ACL:access(plugin_conf)
-    local whitelist = plugin_conf.whitelist
-    local userroles = get_user_roles(plugin_conf.userinfo_header_name)
 
-    if has_value(whitelist, userroles) then
-        return
-    else
-        return kong.response.exit(403, {
-            message = "You cannot consume this service"
-        })
+local DENIED = { message = "You cannot consume this service" }
+
+
+-- Follows a dotted path ("realm_access.roles") into the claims.
+local function claim_at(claims, path)
+  local value = claims
+  for key in path:gmatch("[^.]+") do
+    if type(value) ~= "table" then
+      return nil
     end
-
+    value = value[key]
+  end
+  return value
 end
 
-function has_value (tab, val)
-    for _, value in ipairs(tab) do
-        for _, val_value in ipairs(val) do
-            if value == val_value then
-                return true
-            end
-        end
-    end
 
-    return false
+-- A roles claim is a list of strings or one string of names separated by
+-- commas or spaces (as in the "scope" claim).
+local function user_roles(claims, path)
+  local value = claim_at(claims, path)
+  local roles = {}
+  if type(value) == "string" then
+    for role in value:gmatch("[^,%s]+") do
+      roles[#roles + 1] = role
+    end
+  elseif type(value) == "table" then
+    for _, role in ipairs(value) do
+      if type(role) == "string" then
+        roles[#roles + 1] = role
+      end
+    end
+  end
+  return roles
 end
 
-function mysplit(inputstr, sep)
-    if sep == nil then
-        sep = "%s"
+
+local function has_any(list, roles)
+  for _, wanted in ipairs(list) do
+    for _, role in ipairs(roles) do
+      if wanted == role then
+        return true
+      end
     end
-    local t = {};
-    local i = 1
-    for str in string.gmatch(inputstr, "([^" .. sep .. "]+)") do
-        t[i] = str
-        i = i + 1
-    end
-    return t
+  end
+  return false
 end
 
-function get_user_roles(userinfo_header_name)
-    local h = ngx.req.get_headers()
-    for k, v in pairs(h) do
-        if string.lower(k) == string.lower(userinfo_header_name) then
-            local user_info = cjson.decode(ngx.decode_base64(v))
-            local roles = table.concat(user_info["realm_access"]["roles"], ",")
-            return mysplit(roles, ",")
-        end
-    end
 
-    return {}
+function ACL:access(conf)
+  -- Set by apip-oidc when it authenticated this request. A request it did
+  -- not authenticate (filtered, skipped, or no apip-oidc on the route) is
+  -- denied, whatever headers the client sent.
+  local claims = kong.ctx.shared.apip_oidc_userinfo
+  if type(claims) ~= "table" then
+    return kong.response.exit(403, DENIED)
+  end
+
+  local roles = user_roles(claims, conf.roles_claim)
+  local allowed
+  if type(conf.whitelist) == "table" then
+    allowed = has_any(conf.whitelist, roles)
+  elseif type(conf.blacklist) == "table" then
+    allowed = not has_any(conf.blacklist, roles)
+  else
+    allowed = false
+  end
+
+  if not allowed then
+    return kong.response.exit(403, DENIED)
+  end
 end
+
 
 return ACL

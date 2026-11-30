@@ -1,5 +1,6 @@
 apip-plugin-oidc
 Copyright 2017-2024 Nokia, Revomatico and the kong-oidc contributors listed in AUTHORS (original nokia/kong-oidc and revomatico/kong-oidc)
+Copyright 2022 Pravin Rahangdale (original kong-plugin-oidc-acl)
 Copyright 2026 VeeCode (APIP changes)
 
 Licensed under the Apache License, Version 2.0; see LICENSE.
