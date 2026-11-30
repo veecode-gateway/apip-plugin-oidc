@@ -39,6 +39,20 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
 
       route("code.test", { session_secret = SESSION_SECRET })
       route("jwt.test", { bearer_jwt_auth_enable = "yes", unauth_action = "deny" })
+      route("filtered.test", { filters = "^/" })
+      route("noinfo.test", { bearer_jwt_auth_enable = "yes", unauth_action = "deny", disable_userinfo_header = "yes" })
+
+      local consumer = bp.consumers:insert({ username = "bob" })
+      bp.keyauth_credentials:insert({ key = "bob-key", consumer = { id = consumer.id } })
+      local skip = bp.routes:insert({ hosts = { "skip.test" } })
+      bp.plugins:insert { name = "key-auth", route = { id = skip.id } }
+      bp.plugins:insert { name = PLUGIN_NAME, route = { id = skip.id }, config = {
+        client_id = provider.CLIENT_ID,
+        client_secret = provider.CLIENT_SECRET,
+        discovery = provider.DISCOVERY,
+        skip_already_auth_requests = "yes",
+      } }
+
       route("introspect.test", {
         introspection_endpoint = provider.INTROSPECTION,
         introspection_endpoint_auth_method = "client_secret_basic",
@@ -69,24 +83,8 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
 
     describe("authorization code flow", function()
 
-      local function log_in()
-        local res = client:get("/anything", { headers = { host = "code.test" } })
-        assert.res_status(302, res)
-        local authorize = res.headers["Location"]
-        assert.matches("^" .. provider.BASE .. "/authorize%?", authorize)
-        local state_cookie = provider.cookies(res)
-
-        local callback = provider.authorize(authorize)
-        local path = assert(callback:match("^http://code%.test(/.*)$"), callback)
-
-        res = client:get(path, { headers = { host = "code.test", cookie = state_cookie } })
-        assert.res_status(302, res)
-        assert.equal("/anything", res.headers["Location"])
-        return provider.cookies(res)
-      end
-
       it("logs in through the provider and passes the userinfo upstream", function()
-        local session_cookie = log_in()
+        local session_cookie = provider.log_in(client, "code.test")
         local res = client:get("/anything", { headers = { host = "code.test", cookie = session_cookie } })
         local headers = upstream_headers(assert.res_status(200, res))
         assert.equal("alice", userinfo(headers).preferred_username)
@@ -95,7 +93,7 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       end)
 
       it("accepts the session cookie on every worker when session_secret is set", function()
-        local session_cookie = log_in()
+        local session_cookie = provider.log_in(client, "code.test")
         for _ = 1, WORKERS * 5 do
           local c = helpers.proxy_client()
           local res = c:get("/anything", { headers = { host = "code.test", cookie = session_cookie } })
@@ -121,6 +119,43 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
         local tampered = token:sub(1, -5) .. (token:sub(-4) == "AAAA" and "BBBB" or "AAAA")
         local res = client:get("/anything", { headers = { host = "jwt.test", authorization = "Bearer " .. tampered } })
         assert.res_status(401, res)
+      end)
+    end)
+
+
+    describe("identity headers the client sent", function()
+      local forged = {
+        ["x-userinfo"] = ngx.encode_base64('{"sub":"admin"}'),
+        ["x-access-token"] = "forged",
+        ["x-id-token"] = "forged",
+      }
+
+      local function get(host, extra)
+        local headers = { host = host }
+        for k, v in pairs(forged) do headers[k] = v end
+        for k, v in pairs(extra or {}) do headers[k] = v end
+        return client:get("/anything", { headers = headers })
+      end
+
+      it("never reach the upstream on a filtered path", function()
+        local headers = upstream_headers(assert.res_status(200, get("filtered.test")))
+        assert.is_nil(headers["x-userinfo"])
+        assert.is_nil(headers["x-access-token"])
+        assert.is_nil(headers["x-id-token"])
+      end)
+
+      it("never reach the upstream when the plugin does not set them", function()
+        local res = get("noinfo.test", { authorization = "Bearer " .. provider.access_token() })
+        local headers = upstream_headers(assert.res_status(200, res))
+        assert.is_nil(headers["x-userinfo"])
+        assert.is_nil(headers["x-access-token"])
+      end)
+
+      it("never reach the upstream when another plugin authenticated the request", function()
+        local headers = upstream_headers(assert.res_status(200, get("skip.test", { apikey = "bob-key" })))
+        assert.equal("bob", headers["x-consumer-username"])
+        assert.is_nil(headers["x-userinfo"])
+        assert.is_nil(headers["x-id-token"])
       end)
     end)
 

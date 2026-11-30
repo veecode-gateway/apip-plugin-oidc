@@ -2,6 +2,16 @@
 
 All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.com/revomatico/kong-oidc), itself a fork of [nokia/kong-oidc](https://github.com/nokia/kong-oidc). Both upstreams are archived. This fork starts from revomatico's `v1.4.0-1` (commit `1b67d1a`); the handler `VERSION` stays upstream's `1.3.0`.
 
+## 1.4.0.4
+
+### Security
+
+- `apip-oidc` removes the identity headers it sets (`userinfo_header_name`, `id_token_header_name`, `access_token_header_name` and every `header_names` entry) from the incoming request before anything else, as [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700) section 4.13 asks of a reverse proxy. Before, it only ever set them, so on a path in `filters`, with `skip_already_auth_requests`, or with a `disable_*_header` option, the upstream received the values the client sent, for example a forged `X-Userinfo`. `Authorization` is kept, since it carries the client's own bearer token.
+
+### Changed
+
+- `apip-oidc`: `session_secret` defaults to a random 32-byte secret, generated when the plugin is configured and stored with its configuration, as in Kong's `session` plugin. Before, without it, each nginx worker used its own random key, so the session cookie failed on the other workers and the user was sent back to the provider. In DB-less mode each node generates its own when it loads its declarative configuration: set `session_secret` explicitly when several nodes serve the same logins.
+
 ## 1.4.0.3
 
 ### Fixed

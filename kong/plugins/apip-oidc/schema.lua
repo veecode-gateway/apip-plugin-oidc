@@ -1,4 +1,13 @@
 local typedefs = require "kong.db.schema.typedefs"
+local get_rand_bytes = require("kong.tools.rand").get_rand_bytes
+
+
+-- As Kong's session plugin: evaluated when the schema loads, and stored with
+-- the plugin's configuration when Kong fills in the default, so every worker
+-- and node that reads that configuration uses the same secret.
+local function random_session_secret()
+  return ngx.encode_base64(get_rand_bytes(32, true))
+end
 
 return {
   name = "apip-oidc",
@@ -124,6 +133,7 @@ return {
             session_secret = {
               type = "string",
               required = false,
+              default = random_session_secret(),
               custom_validator = function(value)
                 if ngx.decode_base64(value) then
                   return true

@@ -10,7 +10,7 @@ local EXIT = {}
 
 function M.setup()
   saved = { ngx = _G.ngx, kong = _G.kong }
-  local state = { logs = {}, headers = {}, openidc = {} }
+  local state = { logs = {}, headers = {}, cleared = {}, openidc = {} }
 
   _G.ngx = {
     DEBUG = "debug",
@@ -43,7 +43,10 @@ function M.setup()
     },
     service = {
       request = {
-        clear_header = function(name) state.headers[name] = nil end,
+        clear_header = function(name)
+          state.cleared[name] = true
+          state.headers[name] = nil
+        end,
         set_header = function(name, value) state.headers[name] = value end,
       },
     },

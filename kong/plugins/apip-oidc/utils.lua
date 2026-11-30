@@ -155,6 +155,21 @@ function M.setCredentials(user)
   set_consumer(nil, tmp_user)
 end
 
+-- Removes the identity headers the plugin sets, as the client sent them, so
+-- the upstream only ever sees values the plugin set (RFC 9700, section 4.13).
+-- Authorization is kept: it carries the client's own bearer token.
+function M.clearIdentityHeaders(config)
+  local names = { config.userinfo_header_name, config.id_token_header_name, config.access_token_header_name }
+  for _, name in ipairs(config.header_names or {}) do
+    names[#names + 1] = name
+  end
+  for _, name in ipairs(names) do
+    if type(name) == "string" and name:lower() ~= "authorization" then
+      kong.service.request.clear_header(name)
+    end
+  end
+end
+
 -- apip-oidc-acl reads the claims from here, never from a request header.
 function M.shareUserinfo(user)
   kong.ctx.shared.apip_oidc_userinfo = user

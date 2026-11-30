@@ -91,6 +91,41 @@ describe("apip-oidc: (handler)", function()
   end)
 
 
+  describe("identity headers the client sent", function()
+    local names = { userinfo_header_name = "X-Userinfo", id_token_header_name = "X-ID-Token",
+                    access_token_header_name = "X-Access-Token" }
+
+    local function conf(extra)
+      local c = {}
+      for k, v in pairs(names) do c[k] = v end
+      for k, v in pairs(extra) do c[k] = v end
+      return c
+    end
+
+    it("are removed on a filtered path", function()
+      mocks.access(handler, conf({ filters = "^/" }))
+      assert.is_true(state.cleared["X-Userinfo"])
+      assert.is_true(state.cleared["X-ID-Token"])
+      assert.is_true(state.cleared["X-Access-Token"])
+    end)
+
+    it("are removed when another plugin authenticated the request", function()
+      kong.client.get_credential = function() return { consumer_id = "user" } end
+      mocks.access(handler, conf({ skip_already_auth_requests = "yes" }))
+      assert.is_true(state.cleared["X-Userinfo"])
+    end)
+
+    it("include the claim headers", function()
+      mocks.access(handler, conf({ filters = "^/", header_names = { "X-Email" }, header_claims = { "email" } }))
+      assert.is_true(state.cleared["X-Email"])
+    end)
+
+    it("leave Authorization, which carries the client's bearer token", function()
+      mocks.access(handler, conf({ filters = "^/", access_token_header_name = "Authorization" }))
+      assert.is_nil(state.cleared["Authorization"])
+    end)
+  end)
+
   describe("session_secret", function()
 
     it("hands the decoded secret to lua-resty-session", function()

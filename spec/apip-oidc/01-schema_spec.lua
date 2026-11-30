@@ -27,6 +27,12 @@ describe("apip-oidc: (schema)", function()
     assert.equal("no", config.config.ssl_verify)
   end)
 
+  it("generates a random 32-byte session_secret by default", function()
+    local config = assert(v(MINIMAL, schema_def))
+    local secret = ngx.decode_base64(config.config.session_secret)
+    assert.equal(32, #secret)
+  end)
+
   it("accepts a base64 session_secret", function()
     local conf = { session_secret = ngx.encode_base64("0123456789abcdef0123456789abcdef") }
     for k, val in pairs(MINIMAL) do conf[k] = val end
