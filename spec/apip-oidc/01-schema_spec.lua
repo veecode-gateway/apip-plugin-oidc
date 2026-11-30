@@ -27,6 +27,20 @@ describe("apip-oidc: (schema)", function()
     assert.equal("no", config.config.ssl_verify)
   end)
 
+  it("accepts a base64 session_secret", function()
+    local conf = { session_secret = ngx.encode_base64("0123456789abcdef0123456789abcdef") }
+    for k, val in pairs(MINIMAL) do conf[k] = val end
+    assert(v(conf, schema_def))
+  end)
+
+  it("rejects a session_secret that is not base64", function()
+    local conf = { session_secret = "not base64!" }
+    for k, val in pairs(MINIMAL) do conf[k] = val end
+    local ok, err = v(conf, schema_def)
+    assert.falsy(ok)
+    assert.is_not_nil(err.config.session_secret)
+  end)
+
   it("requires a client id and secret", function()
     local ok, err = v({}, schema_def)
     assert.falsy(ok)

@@ -91,6 +91,32 @@ describe("apip-oidc: (handler)", function()
   end)
 
 
+  describe("session_secret", function()
+
+    it("hands the decoded secret to lua-resty-session", function()
+      local seen
+      openidc.authenticate = function(_, _, _, session_opts) seen = session_opts; return {}, nil end
+      -- the mocks replace ngx.encode_base64, so the secret is given encoded
+      mocks.access(handler, { session_secret = "czNjcjN0" })
+      assert.same({ secret = "s3cr3t" }, seen)
+    end)
+
+    it("leaves lua-resty-session's defaults without a secret", function()
+      local seen = "unset"
+      openidc.authenticate = function(_, _, _, session_opts) seen = session_opts; return {}, nil end
+      mocks.access(handler, {})
+      assert.is_nil(seen)
+    end)
+
+    it("answers 500 for a secret that is not base64", function()
+      local called
+      openidc.authenticate = function() called = true; return {}, nil end
+      mocks.access(handler, { session_secret = "not base64!" })
+      assert.equal(500, ngx.status)
+      assert.is_nil(called)
+    end)
+  end)
+
   describe("claims for apip-oidc-acl", function()
 
     it("shares the userinfo from the authorization code flow", function()

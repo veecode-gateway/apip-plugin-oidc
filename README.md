@@ -82,7 +82,7 @@ export KONG_PLUGINS=bundled,apip-oidc,apip-oidc-acl
 | `config.discovery`                          | <https://.well-known/openid-configuration> | false    | OIDC Discovery Endpoint (`/.well-known/openid-configuration`)                                                                                                                           |
 | `config.scope`                              | openid                                     | false    | OAuth2 Token scope. To use OIDC it has to contains the `openid` scope                                                                                                                   |
 | `config.ssl_verify`                         | yes                                        | false    | Verify the OIDC Provider's TLS certificate (`yes` or `no`). Upstream defaulted to `no`                                                                                                  |
-| `config.session_secret`                     |                                            | false    | Additional parameter, which is used to encrypt the session cookie. Needs to be random                                                                                                   |
+| `config.session_secret`                     |                                            | false    | Base64 secret for the session cookie. Set it for the authorization code flow, or each nginx worker uses its own random key and sessions break across workers                            |
 | `config.introspection_endpoint`             |                                            | false    | Token introspection endpoint                                                                                                                                                            |
 | `config.timeout`                            |                                            | false    | OIDC endpoint calls timeout                                                                                                                                                             |
 | `config.introspection_endpoint_auth_method` | client_secret_basic                        | false    | Token introspection authentication method. `resty-openidc` supports `client_secret_(basic\|post)`                                                                                       |
@@ -262,6 +262,8 @@ Specs run with [Pongo](https://github.com/Kong/kong-pongo) against `veecode/kong
 ../../tools/pongo/apip-pongo run
 ../../tools/pongo/apip-pongo down
 ```
+
+The provider specs (`spec/**/20-provider_spec.lua`) run against [mock-oauth2-server](https://github.com/navikt/mock-oauth2-server), a fake OpenID provider that Pongo starts as a dependency (`.pongo/mockoauth2.yml`). They log in through the authorization code flow and validate bearer tokens as JWTs and by introspection.
 
 ## License
 
