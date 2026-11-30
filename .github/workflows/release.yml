@@ -1,0 +1,17 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  test:
+    uses: veecode-gateway/apip-plugins/.github/workflows/test-plugin.yml@main
+
+  publish:
+    needs: test
+    permissions:
+      contents: write
+    uses: veecode-gateway/apip-plugins/.github/workflows/publish-rock.yml@main
+    secrets:
+      LUAROCKS_API_KEY: ${{ secrets.LUAROCKS_API_KEY }}

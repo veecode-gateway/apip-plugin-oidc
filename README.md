@@ -1,11 +1,10 @@
-# What is Kong OIDC plugin
+# apip-plugin-oidc
 
-[![Join the chat at https://gitter.im/nokia/kong-oidc](https://badges.gitter.im/nokia/kong-oidc.svg)](https://gitter.im/nokia/kong-oidc?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
+`apip-oidc` is a Kong Gateway plugin for OpenID Connect: it makes Kong a relying party (authorization code flow with sessions) and validates bearer tokens by introspection or as JWTs, on top of [`lua-resty-openidc`](https://github.com/zmartzone/lua-resty-openidc).
 
-**Continuous Integration:** [![Build Status](https://travis-ci.org/nokia/kong-oidc.svg?branch=master)](https://travis-ci.org/nokia/kong-oidc)
-[![Coverage Status](https://coveralls.io/repos/github/nokia/kong-oidc/badge.svg?branch=master)](https://coveralls.io/github/nokia/kong-oidc?branch=master) <br/>
+This is the [VeeCode APIP](https://github.com/veecode-gateway) fork of [revomatico/kong-oidc](https://github.com/revomatico/kong-oidc), itself a fork of [nokia/kong-oidc](https://github.com/nokia/kong-oidc); both are archived. The Kong plugin name is `apip-oidc` (upstream: `oidc`); the rock is `apip-plugin-oidc`. Changes from upstream are in [CHANGELOG.md](CHANGELOG.md). The rest of this README is upstream's, updated for the new name and defaults.
 
-**kong-oidc** is a plugin for [Kong](https://github.com/Mashape/kong) implementing the
+**apip-oidc** is a plugin for [Kong](https://github.com/Kong/kong) implementing the
 [OpenID Connect](http://openid.net/specs/openid-connect-core-1_0.html) Relying Party (RP) functionality.
 
 It authenticates users against an OpenID Connect Provider using
@@ -54,19 +53,19 @@ The plugin will try to retrieve the user's groups from a field in the token (def
 
 ## Dependencies
 
-**kong-oidc** depends on the following package:
+The rock pins its libraries to exact versions:
 
-- [`lua-resty-openidc`](https://github.com/zmartzone/lua-resty-openidc/)
+- [`lua-resty-openidc`](https://github.com/zmartzone/lua-resty-openidc/) `1.8.0-1`, the newest release that works with the `lua-resty-session` and `lua-resty-openssl` versions Kong 3.10 ships.
+- [`lua-resty-jwt`](https://github.com/cdbattags/lua-resty-jwt) `0.2.3-0`, the version Kong already ships.
 
 ## Installation
 
-If you're using `luarocks` execute the following:
+The plugin ships in VeeCode APIP images through the `apip-plugins` bundle. To install it on another Kong 3.x:
 
-     luarocks install kong-oidc
-
-[Kong >= 0.14] Since `KONG_CUSTOM_PLUGINS` has been removed, you also need to set the `KONG_PLUGINS` environment variable to include besides the bundled ones, oidc
-
-     export KONG_PLUGINS=bundled,oidc
+```bash
+luarocks install apip-plugin-oidc
+export KONG_PLUGINS=bundled,apip-oidc
+```
 
 ## Usage
 
@@ -74,12 +73,12 @@ If you're using `luarocks` execute the following:
 
 | Parameter                                   | Default                                    | Required | description                                                                                                                                                                             |
 | ------------------------------------------- | ------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                                      |                                            | true     | plugin name, has to be `oidc`                                                                                                                                                           |
+| `name`                                      |                                            | true     | plugin name, has to be `apip-oidc`                                                                                                                                                      |
 | `config.client_id`                          |                                            | true     | OIDC Client ID                                                                                                                                                                          |
 | `config.client_secret`                      |                                            | true     | OIDC Client secret                                                                                                                                                                      |
 | `config.discovery`                          | <https://.well-known/openid-configuration> | false    | OIDC Discovery Endpoint (`/.well-known/openid-configuration`)                                                                                                                           |
 | `config.scope`                              | openid                                     | false    | OAuth2 Token scope. To use OIDC it has to contains the `openid` scope                                                                                                                   |
-| `config.ssl_verify`                         | false                                      | false    | Enable SSL verification to OIDC Provider                                                                                                                                                |
+| `config.ssl_verify`                         | yes                                        | false    | Verify the OIDC Provider's TLS certificate (`yes` or `no`). Upstream defaulted to `no`                                                                                                  |
 | `config.session_secret`                     |                                            | false    | Additional parameter, which is used to encrypt the session cookie. Needs to be random                                                                                                   |
 | `config.introspection_endpoint`             |                                            | false    | Token introspection endpoint                                                                                                                                                            |
 | `config.timeout`                            |                                            | false    | OIDC endpoint calls timeout                                                                                                                                                             |
@@ -108,17 +107,17 @@ If you're using `luarocks` execute the following:
 | `config.http_proxy` || false | http proxy url |
 | `config.https_proxy` || false | https proxy url (only supports url format __http__://proxy and not __https__://proxy) |
 
-### Enabling kong-oidc
+### Enabling apip-oidc
 
-To enable the plugin only for one API:
+To enable the plugin only for one service:
 
 ```http
-POST /apis/<api_id>/plugins/ HTTP/1.1
+POST /services/<service_id>/plugins/ HTTP/1.1
 Host: localhost:8001
 Content-Type: application/x-www-form-urlencoded
 Cache-Control: no-cache
 
-name=oidc&config.client_id=kong-oidc&config.client_secret=29d98bf7-168c-4874-b8e9-9ba5e7382fa0&config.discovery=https%3A%2F%2F<oidc_provider>%2F.well-known%2Fopenid-configuration
+name=apip-oidc&config.client_id=kong-oidc&config.client_secret=29d98bf7-168c-4874-b8e9-9ba5e7382fa0&config.discovery=https%3A%2F%2F<oidc_provider>%2F.well-known%2Fopenid-configuration
 ```
 
 To enable the plugin globally:
@@ -129,7 +128,7 @@ Host: localhost:8001
 Content-Type: application/x-www-form-urlencoded
 Cache-Control: no-cache
 
-name=oidc&config.client_id=kong-oidc&config.client_secret=29d98bf7-168c-4874-b8e9-9ba5e7382fa0&config.discovery=https%3A%2F%2F<oidc_provider>%2F.well-known%2Fopenid-configuration
+name=apip-oidc&config.client_id=kong-oidc&config.client_secret=29d98bf7-168c-4874-b8e9-9ba5e7382fa0&config.discovery=https%3A%2F%2F<oidc_provider>%2F.well-known%2Fopenid-configuration
 ```
 
 A successful response:
@@ -150,13 +149,13 @@ Server: kong/0.11.0
         "client_id": "kong-oidc",
         "discovery": "https://<oidc_provider>/.well-known/openid-configuration",
         "scope": "openid",
-        "ssl_verify": "no",
+        "ssl_verify": "yes",
         "client_secret": "29d98bf7-168c-4874-b8e9-9ba5e7382fa0",
         "token_endpoint_auth_method": "client_secret_post"
     },
     "id": "58cc119b-e5d0-4908-8929-7d6ed73cb7de",
     "enabled": true,
-    "name": "oidc",
+    "name": "apip-oidc",
     "api_id": "32625081-c712-4c46-b16a-5d6d9081f85f"
 }
 ```
@@ -230,27 +229,17 @@ To pass the access token to the upstream server as a normal Bearer token, config
 
 ## Development
 
-### Running Unit Tests
+Specs run with [Pongo](https://github.com/Kong/kong-pongo) against `veecode/kong`, through the adapter in [apip-plugins](https://github.com/veecode-gateway/apip-plugins/tree/main/tools/pongo):
 
-To run unit tests, run the following command:
-
-```shell
-./bin/run-unit-tests.sh
+```bash
+../../tools/pongo/apip-pongo lint
+../../tools/pongo/apip-pongo run
+../../tools/pongo/apip-pongo down
 ```
 
-This may take a while for the first run, as the docker image will need to be built, but subsequent runs will be quick.
+## License
 
-### Building the Integration Test Environment
+Copyright 2017-2024 Nokia, Revomatico and the kong-oidc contributors (see [AUTHORS](AUTHORS))
+Copyright 2026 VeeCode
 
-To build the integration environment (Kong with the oidc plugin enabled, and Keycloak as the OIDC Provider), you will first need to find your computer's IP, and assign that to the environment variable `IP`. Finally, you will run the `./bin/build-env.sh` command. Here's an example:
-
-```shell
-export IP=192.168.0.1
-./bin/build-env.sh
-```
-
-To tear the environment down:
-
-```shell
-./bin/teardown-env.sh
-```
+Licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).

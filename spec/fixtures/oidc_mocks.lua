@@ -1,0 +1,88 @@
+-- Replaces the ngx and kong globals and resty.openidc with recorders, so the
+-- handler can run outside a request. Ported from upstream's
+-- test/unit/mockable_case.lua.
+local M = {}
+
+local saved
+
+-- kong.response.error ends the request in Kong; the mock raises this instead.
+local EXIT = {}
+
+function M.setup()
+  saved = { ngx = _G.ngx, kong = _G.kong }
+  local state = { logs = {}, headers = {}, openidc = {} }
+
+  _G.ngx = {
+    DEBUG = "debug",
+    ERR = "error",
+    HTTP_UNAUTHORIZED = 401,
+    HTTP_FORBIDDEN = 403,
+    HTTP_INTERNAL_SERVER_ERROR = 500,
+    ctx = {},
+    header = {},
+    var = { request_uri = "/", uri = "/" },
+    req = {
+      get_uri_args = function() end,
+      get_headers = function() return {} end,
+    },
+    log = function(...)
+      state.logs[#state.logs + 1] = table.concat({ ... }, " ")
+    end,
+    redirect = function(path) state.redirected_to = path end,
+    encode_base64 = function() return "eyJzdWIiOiJzdWIifQ==" end,
+    decode_base64 = saved.ngx.decode_base64,
+  }
+
+  _G.kong = {
+    client = {
+      authenticate = function(consumer, credential)
+        ngx.ctx.authenticated_consumer = consumer
+        ngx.ctx.authenticated_credential = credential
+      end,
+      get_credential = function() return nil end,
+    },
+    service = {
+      request = {
+        clear_header = function(name) state.headers[name] = nil end,
+        set_header = function(name, value) state.headers[name] = value end,
+      },
+    },
+    response = {
+      error = function(status)
+        ngx.status = status
+        error(EXIT)
+      end,
+    },
+    log = { err = function() end },
+    ctx = { shared = {} },
+  }
+
+  package.loaded["resty.openidc"] = nil
+  package.preload["resty.openidc"] = function() return state.openidc end
+
+  function state.log_contains(str)
+    return table.concat(state.logs, "//"):find(str, 1, true) ~= nil
+  end
+
+  return state
+end
+
+function M.teardown()
+  _G.ngx = saved.ngx
+  _G.kong = saved.kong
+  package.loaded["resty.openidc"] = nil
+  package.preload["resty.openidc"] = nil
+end
+
+function M.access(handler, conf)
+  local ok, err = pcall(handler.access, handler, conf)
+  if not ok and err ~= EXIT then
+    error(err, 0)
+  end
+end
+
+function M.bearer(token)
+  ngx.req.get_headers = function() return { Authorization = "Bearer " .. token } end
+end
+
+return M
