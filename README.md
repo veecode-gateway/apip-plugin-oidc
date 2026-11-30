@@ -1,8 +1,11 @@
 # apip-plugin-oidc
 
-`apip-oidc` is a Kong Gateway plugin for OpenID Connect: it makes Kong a relying party (authorization code flow with sessions) and validates bearer tokens by introspection or as JWTs, on top of [`lua-resty-openidc`](https://github.com/zmartzone/lua-resty-openidc).
+Two Kong Gateway plugins for OpenID Connect, in one rock:
 
-This is the [VeeCode APIP](https://github.com/veecode-gateway) fork of [revomatico/kong-oidc](https://github.com/revomatico/kong-oidc), itself a fork of [nokia/kong-oidc](https://github.com/nokia/kong-oidc); both are archived. The Kong plugin name is `apip-oidc` (upstream: `oidc`); the rock is `apip-plugin-oidc`. Changes from upstream are in [CHANGELOG.md](CHANGELOG.md). The rest of this README is upstream's, updated for the new name and defaults.
+- `apip-oidc` makes Kong a relying party (authorization code flow with sessions) and validates bearer tokens by introspection or as JWTs, on top of [`lua-resty-openidc`](https://github.com/zmartzone/lua-resty-openidc).
+- `apip-oidc-acl` allows or denies requests by the user's roles in the claims `apip-oidc` authenticated. It only works on a route or service that also has `apip-oidc`; see [apip-oidc-acl](#apip-oidc-acl).
+
+This is the [VeeCode APIP](https://github.com/veecode-gateway) fork of [revomatico/kong-oidc](https://github.com/revomatico/kong-oidc) (itself a fork of [nokia/kong-oidc](https://github.com/nokia/kong-oidc); both are archived) and of [pravin-raha/kong-plugin-oidc-acl](https://github.com/pravin-raha/kong-plugin-oidc-acl). The Kong plugin names are `apip-oidc` and `apip-oidc-acl` (upstream: `oidc` and `oidc-acl`); the rock is `apip-plugin-oidc`. Changes from upstream are in [CHANGELOG.md](CHANGELOG.md). The `apip-oidc` sections below are upstream's, updated for the new name and defaults.
 
 **apip-oidc** is a plugin for [Kong](https://github.com/Kong/kong) implementing the
 [OpenID Connect](http://openid.net/specs/openid-connect-core-1_0.html) Relying Party (RP) functionality.
@@ -64,7 +67,7 @@ The plugin ships in VeeCode APIP images through the `apip-plugins` bundle. To in
 
 ```bash
 luarocks install apip-plugin-oidc
-export KONG_PLUGINS=bundled,apip-oidc
+export KONG_PLUGINS=bundled,apip-oidc,apip-oidc-acl
 ```
 
 ## Usage
@@ -227,6 +230,29 @@ To pass the access token to the upstream server as a normal Bearer token, config
 | `config.access_token_header_name`      | `Authorization` |
 | `config.access_token_as_bearer`        | `yes`           |
 
+## apip-oidc-acl
+
+Allows a request only when the user's roles pass a whitelist, or a blacklist. Put it on the same route or service as `apip-oidc`; it runs after it (priority 950, `apip-oidc` 1000).
+
+The roles come from the claims `apip-oidc` authenticated on this request: the userinfo (else the ID token) in the authorization code flow, the introspection result, or the verified bearer JWT. `apip-oidc` keeps them in `kong.ctx.shared`, so no request header is involved and a client cannot supply its own roles. A request `apip-oidc` did not authenticate, such as a path in its `filters`, gets 403.
+
+```bash
+curl -X POST http://localhost:8001/services/{ID}/plugins \
+    --data "name=apip-oidc-acl" \
+    --data "config.whitelist=admin" \
+    --data "config.whitelist=user"
+```
+
+### apip-oidc-acl parameters
+
+| Parameter | Default | Required | Description |
+| --- | --- | --- | --- |
+| `whitelist` | none | one of | Roles allowed to pass; a user with none of them gets 403 |
+| `blacklist` | none | one of | Roles rejected with 403; every other user passes |
+| `roles_claim` | `realm_access.roles` | yes | Where the roles are in the claims, as a dotted path. The value may be a list of names or a string of names separated by commas or spaces (for example `scope`). The default is Keycloak's realm roles |
+
+Upstream's `userinfo_header_name` is gone, since the roles no longer come from a header.
+
 ## Development
 
 Specs run with [Pongo](https://github.com/Kong/kong-pongo) against `veecode/kong`, through the adapter in [apip-plugins](https://github.com/veecode-gateway/apip-plugins/tree/main/tools/pongo):
@@ -240,6 +266,7 @@ Specs run with [Pongo](https://github.com/Kong/kong-pongo) against `veecode/kong
 ## License
 
 Copyright 2017-2024 Nokia, Revomatico and the kong-oidc contributors (see [AUTHORS](AUTHORS))
+Copyright 2022 Pravin Rahangdale
 Copyright 2026 VeeCode
 
 Licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).

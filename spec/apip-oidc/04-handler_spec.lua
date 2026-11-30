@@ -91,6 +91,43 @@ describe("apip-oidc: (handler)", function()
   end)
 
 
+  describe("claims for apip-oidc-acl", function()
+
+    it("shares the userinfo from the authorization code flow", function()
+      openidc.authenticate = function() return { user = { sub = "u", roles = { "a" } }, id_token = { sub = "u" } }, nil end
+      mocks.access(handler, { disable_userinfo_header = "yes", disable_id_token_header = "yes", disable_access_token_header = "yes" })
+      assert.same({ "a" }, kong.ctx.shared.apip_oidc_userinfo.roles)
+    end)
+
+    it("falls back to the ID token without userinfo", function()
+      openidc.authenticate = function() return { id_token = { sub = "u", roles = { "b" } } }, nil end
+      mocks.access(handler, { disable_userinfo_header = "yes", disable_id_token_header = "yes", disable_access_token_header = "yes" })
+      assert.same({ "b" }, kong.ctx.shared.apip_oidc_userinfo.roles)
+    end)
+
+    it("shares the introspection result", function()
+      openidc.introspect = function() return { active = true, sub = "u", roles = { "c" } }, nil end
+      mocks.bearer("xxx")
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", disable_userinfo_header = "yes", disable_id_token_header = "yes", disable_access_token_header = "yes" })
+      assert.same({ "c" }, kong.ctx.shared.apip_oidc_userinfo.roles)
+    end)
+
+    it("shares the claims of a verified bearer JWT", function()
+      mocks.bearer("xxx")
+      openidc.get_discovery_doc = function() return { issuer = "i" } end
+      openidc.bearer_jwt_verify = function() return { iss = "i", sub = "u", roles = { "d" } }, nil end
+      mocks.access(handler, { bearer_jwt_auth_enable = "yes", client_id = "a", disable_userinfo_header = "yes", disable_id_token_header = "yes", disable_access_token_header = "yes" })
+      assert.same({ "d" }, kong.ctx.shared.apip_oidc_userinfo.roles)
+    end)
+
+    it("shares nothing when authentication fails", function()
+      openidc.introspect = function() return {}, "invalid token" end
+      mocks.bearer("xxx")
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", realm = "kong" })
+      assert.is_nil(kong.ctx.shared.apip_oidc_userinfo)
+    end)
+  end)
+
   describe("skip_already_auth_requests", function()
 
     it("skips a request another plugin authenticated", function()

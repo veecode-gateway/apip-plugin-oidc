@@ -5,7 +5,7 @@ local M = {}
 
 local saved
 
--- kong.response.error ends the request in Kong; the mock raises this instead.
+-- kong.response.error and exit end the request in Kong; the mocks raise this instead.
 local EXIT = {}
 
 function M.setup()
@@ -50,6 +50,11 @@ function M.setup()
     response = {
       error = function(status)
         ngx.status = status
+        error(EXIT)
+      end,
+      exit = function(status, body)
+        ngx.status = status
+        state.exit_body = body
         error(EXIT)
       end,
     },

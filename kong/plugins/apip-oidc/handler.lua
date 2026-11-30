@@ -117,6 +117,7 @@ local function handle(oidcConfig)
     response = verify_bearer_jwt(oidcConfig)
     if response then
       utils.setCredentials(response)
+      utils.shareUserinfo(response)
       utils.injectGroups(response, oidcConfig.groups_claim)
       utils.injectHeaders(oidcConfig.header_names, oidcConfig.header_claims, { response })
       if not oidcConfig.disable_userinfo_header then
@@ -130,6 +131,7 @@ local function handle(oidcConfig)
     response = introspect(oidcConfig)
     if response then
       utils.setCredentials(response)
+      utils.shareUserinfo(response)
       utils.injectGroups(response, oidcConfig.groups_claim)
       utils.injectHeaders(oidcConfig.header_names, oidcConfig.header_claims, { response })
       if not oidcConfig.disable_userinfo_header then
@@ -144,6 +146,7 @@ local function handle(oidcConfig)
       if response.user or response.id_token then
         -- is there any scenario where lua-resty-openidc would not provide id_token?
         utils.setCredentials(response.user or response.id_token)
+        utils.shareUserinfo(response.user or response.id_token)
       end
       if response.user and response.user[oidcConfig.groups_claim]  ~= nil then
         utils.injectGroups(response.user, oidcConfig.groups_claim)

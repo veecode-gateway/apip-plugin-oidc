@@ -155,6 +155,11 @@ function M.setCredentials(user)
   set_consumer(nil, tmp_user)
 end
 
+-- apip-oidc-acl reads the claims from here, never from a request header.
+function M.shareUserinfo(user)
+  kong.ctx.shared.apip_oidc_userinfo = user
+end
+
 function M.injectUser(user, headerName)
   ngx.log(ngx.DEBUG, "Injecting " .. headerName)
   local userinfo = cjson.encode(user)
