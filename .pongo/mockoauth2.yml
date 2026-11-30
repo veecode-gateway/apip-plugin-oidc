@@ -1,8 +1,6 @@
 # Fake OpenID provider for the provider specs (spec/**/20-provider_spec.lua).
 # Every token for client "kong" carries the claims below; logins skip the
 # login page. Issuer: http://mockoauth2:8080/default
-version: '3.5'
-
 services:
   mockoauth2:
     image: ghcr.io/navikt/mock-oauth2-server:${MOCKOAUTH2:-7.0.2}
