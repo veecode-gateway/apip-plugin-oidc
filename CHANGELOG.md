@@ -2,6 +2,17 @@
 
 All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.com/revomatico/kong-oidc), itself a fork of [nokia/kong-oidc](https://github.com/nokia/kong-oidc). Both upstreams are archived. This fork starts from revomatico's `v1.4.0-1` (commit `1b67d1a`); the handler `VERSION` stays upstream's `1.3.0`.
 
+## 1.4.0.3
+
+### Fixed
+
+- `apip-oidc`: `session_secret` works. The plugin wrote it to `ngx.var.session_secret`, which Kong does not define, so every request on a route with `session_secret` failed with a 500 (`variable "session_secret" not found for writing`). It is now passed to `lua-resty-session` as the session secret. Without it, each nginx worker derives its own random key and a session only works on the worker that created it, so set it for the authorization code flow.
+- `apip-oidc`: a `session_secret` that is not base64 is rejected when the plugin is configured, instead of failing each request.
+
+### Added
+
+- Specs against a fake OpenID provider ([mock-oauth2-server](https://github.com/navikt/mock-oauth2-server), a Pongo dependency): the authorization code flow, the session cookie on every one of 4 workers, bearer JWTs (signed and tampered), introspection (active and unknown tokens), and `apip-oidc-acl` on a provider's token.
+
 ## 1.4.0.2
 
 Adds `apip-oidc-acl`, from [pravin-raha/kong-plugin-oidc-acl](https://github.com/pravin-raha/kong-plugin-oidc-acl) `v1.0-5` (handler `VERSION` `1.0.5`, upstream's `1.0-5` in the form Kong accepts). For `apip-oidc-acl`, lists every change on top of upstream.
@@ -40,7 +51,7 @@ First release as `apip-plugin-oidc`.
 
 ### Known issues
 
-- `session_secret` does not work: the plugin writes it to `ngx.var.session_secret`, which Kong's nginx configuration does not define and `lua-resty-session` 4 does not read. Leave it unset. Inherited from upstream; to be fixed in a later release.
+- `session_secret` does not work: the plugin writes it to `ngx.var.session_secret`, which Kong's nginx configuration does not define and `lua-resty-session` 4 does not read. Leave it unset. Inherited from upstream; fixed in 1.4.0.3.
 
 ### Removed
 

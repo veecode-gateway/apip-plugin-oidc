@@ -1,0 +1,29 @@
+# Fake OpenID provider for the provider specs (spec/**/20-provider_spec.lua).
+# Every token for client "kong" carries the claims below; logins skip the
+# login page. Issuer: http://mockoauth2:8080/default
+services:
+  mockoauth2:
+    image: ghcr.io/navikt/mock-oauth2-server:${MOCKOAUTH2:-7.0.2}
+    environment:
+      SERVER_PORT: "8080"
+      JSON_CONFIG: >-
+        {"interactiveLogin": false,
+         "tokenCallbacks": [{"issuerId": "default", "tokenExpiry": 300,
+           "requestMappings": [{"requestParam": "client_id", "match": "kong",
+             "claims": {"sub": "alice", "preferred_username": "alice", "aud": ["kong"],
+                        "realm_access": {"roles": ["user"]}}}]}]}
+    healthcheck:
+      interval: 5s
+      retries: 20
+      test:
+      - CMD
+      - wget
+      - -q
+      - -O-
+      - http://localhost:8080/isalive
+      timeout: 10s
+      disable: ${SERVICE_DISABLE_HEALTHCHECK:-false}
+    restart: on-failure
+    stop_signal: SIGKILL
+    networks:
+      - ${NETWORK_NAME}

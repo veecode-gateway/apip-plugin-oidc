@@ -123,7 +123,13 @@ return {
           {
             session_secret = {
               type = "string",
-              required = false
+              required = false,
+              custom_validator = function(value)
+                if ngx.decode_base64(value) then
+                  return true
+                end
+                return nil, "must be base64-encoded"
+              end
             }
           },
           {

@@ -7,14 +7,14 @@ local filter = require("kong.plugins.apip-oidc.filter")
 local session = require("kong.plugins.apip-oidc.session")
 
 
-local function make_oidc(oidcConfig)
+local function make_oidc(oidcConfig, session_opts)
   ngx.log(ngx.DEBUG, "OidcHandler calling authenticate, requested path: " .. ngx.var.request_uri)
   local unauth_action = oidcConfig.unauth_action
   if unauth_action ~= "auth" then
     -- constant for resty.oidc library
     unauth_action = "deny"
   end
-  local res, err = require("resty.openidc").authenticate(oidcConfig, ngx.var.request_uri, unauth_action)
+  local res, err = require("resty.openidc").authenticate(oidcConfig, ngx.var.request_uri, unauth_action, session_opts)
 
   if err then
     if err == 'unauthorized request' then
@@ -110,7 +110,7 @@ local function verify_bearer_jwt(oidcConfig)
   return json
 end
 
-local function handle(oidcConfig)
+local function handle(oidcConfig, session_opts)
   local response
 
   if oidcConfig.bearer_jwt_auth_enable then
@@ -141,7 +141,7 @@ local function handle(oidcConfig)
   end
 
   if response == nil then
-    response = make_oidc(oidcConfig)
+    response = make_oidc(oidcConfig, session_opts)
     if response then
       if response.user or response.id_token then
         -- is there any scenario where lua-resty-openidc would not provide id_token?
@@ -182,8 +182,12 @@ function OidcHandler:access(config)
   end
 
   if filter.shouldProcessRequest(oidcConfig) then
-    session.configure(config)
-    handle(oidcConfig)
+    local session_opts, err = session.options(config)
+    if err then
+      kong.log.err("Invalid plugin configuration, ", err)
+      return kong.response.error(ngx.HTTP_INTERNAL_SERVER_ERROR)
+    end
+    handle(oidcConfig, session_opts)
   else
     ngx.log(ngx.DEBUG, "OidcHandler ignoring request, path: " .. ngx.var.request_uri)
   end
