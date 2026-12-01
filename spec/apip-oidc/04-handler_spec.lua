@@ -157,6 +157,32 @@ describe("apip-oidc: (handler)", function()
       assert.is_nil(seen)
     end)
 
+    it("hands shm storage to lua-resty-session", function()
+      local seen
+      openidc.authenticate = function(_, _, _, session_opts) seen = session_opts; return {}, nil end
+      ngx.shared = { zone = {} }
+      mocks.access(handler, { session_storage = "shm", session_shm_zone = "zone" })
+      assert.same({ storage = "shm", shm = { zone = "zone" } }, seen)
+    end)
+
+    it("answers 500 when the shm zone is not declared", function()
+      local called
+      openidc.authenticate = function() called = true; return {}, nil end
+      ngx.shared = {}
+      mocks.access(handler, { session_storage = "shm", session_shm_zone = "zone" })
+      assert.equal(500, ngx.status)
+      assert.is_nil(called)
+    end)
+
+    it("hands redis storage to lua-resty-session", function()
+      local seen
+      openidc.authenticate = function(_, _, _, session_opts) seen = session_opts; return {}, nil end
+      mocks.access(handler, { session_storage = "redis", session_redis_host = "r", session_redis_port = 6380,
+                              session_redis_database = 2, session_redis_ssl = true, session_redis_ssl_verify = false })
+      assert.same({ storage = "redis", redis = { host = "r", port = 6380, database = 2, ssl = true,
+                                                 ssl_verify = false, pool = "apip-oidc:r:6380:2::" } }, seen)
+    end)
+
     it("answers 500 for a secret that is not base64", function()
       local called
       openidc.authenticate = function() called = true; return {}, nil end

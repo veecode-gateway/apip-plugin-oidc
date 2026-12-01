@@ -31,6 +31,8 @@ All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.co
   - Entries fetched with `ssl_verify = false` are kept apart and never serve a route that verifies.
   - `introspection_cache_ttl` (default 0, off): caches active introspection answers, never past the token's `exp`. Inactive answers and errors are never cached. A cached answer keeps a revoked token working for that long, so turn it on knowingly; 60 s is a reasonable value.
   - `0` turns each cache off. In DB-less mode, loading a new configuration empties them.
+- `session_storage` (`cookie`, the default, `shm` or `redis`) with `session_shm_zone` and `session_redis_*`: keep login sessions on the server, so the cookie carries only a session id. Logout then revokes the session, and providers whose tokens make the cookie too large work. `shm` needs a `lua_shared_dict` and serves one node; `redis` serves them all.
+- Specs for logout and access token renewal with the refresh token, and for `shm` and `redis` session storage on 4 workers (Redis is now a Pongo dependency).
 - `consumer_claim`, `consumer_by` and `consumer_optional` map the authenticated user to a Kong consumer, so per-consumer plugins such as `rate-limiting` apply to OIDC users. A token whose claim matches no consumer gets 403 unless `consumer_optional` is set.
 
 ## 1.4.0.5

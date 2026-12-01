@@ -2,7 +2,8 @@
 # spec/apip-oidc/30-provider_requests_spec.lua). Every token for client "kong"
 # carries the claims below; logins skip the login page. Issuers:
 # http://mockoauth2:8080/default, and count-code, count-jwt and
-# count-introspect, which keep the request-count measurements apart.
+# count-introspect, which keep the request-count measurements apart, and
+# short, whose tokens expire after 2 s, for token refresh.
 services:
   mockoauth2:
     image: ghcr.io/navikt/mock-oauth2-server:${MOCKOAUTH2:-7.0.2}
@@ -19,6 +20,10 @@ services:
              "claims": {"sub": "alice", "preferred_username": "alice", "aud": ["kong"],
                         "realm_access": {"roles": ["user"]}}}]},
           {"issuerId": "count-jwt", "tokenExpiry": 300,
+           "requestMappings": [{"requestParam": "client_id", "match": "kong",
+             "claims": {"sub": "alice", "preferred_username": "alice", "aud": ["kong"],
+                        "realm_access": {"roles": ["user"]}}}]},
+          {"issuerId": "short", "tokenExpiry": 2,
            "requestMappings": [{"requestParam": "client_id", "match": "kong",
              "claims": {"sub": "alice", "preferred_username": "alice", "aud": ["kong"],
                         "realm_access": {"roles": ["user"]}}}]},

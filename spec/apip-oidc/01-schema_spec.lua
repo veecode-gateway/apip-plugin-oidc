@@ -98,6 +98,18 @@ describe("apip-oidc: (schema)", function()
     assert.is_not_nil(err.config.consumer_by)
   end)
 
+  it("keeps sessions in the cookie by default, and offers shm and redis", function()
+    local conf = assert(v(MINIMAL, schema_def)).config
+    assert.equal("cookie", conf.session_storage)
+    assert.equal("sessions", conf.session_shm_zone)
+    assert.equal(6379, conf.session_redis_port)
+    assert(v(with({ session_storage = "redis", session_redis_host = "redis.test",
+                    session_redis_password = "{vault://env/redis}" }), schema_def))
+    local ok, err = v(with({ session_storage = "memcached" }), schema_def)
+    assert.falsy(ok)
+    assert.is_not_nil(err.config.session_storage)
+  end)
+
   it("accepts vault references for the secrets", function()
     assert(v(with({ client_secret = "{vault://env/oidc-secret}", session_secret = "{vault://env/session}" }),
              schema_def))
