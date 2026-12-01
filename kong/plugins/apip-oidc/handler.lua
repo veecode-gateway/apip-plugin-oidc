@@ -6,6 +6,7 @@ local utils = require("kong.plugins.apip-oidc.utils")
 local filter = require("kong.plugins.apip-oidc.filter")
 local session = require("kong.plugins.apip-oidc.session")
 local cache = require("kong.plugins.apip-oidc.cache")
+local consumer = require("kong.plugins.apip-oidc.consumer")
 
 
 -- Points opts at the cached discovery document and, for the bearer token, the
@@ -169,13 +170,27 @@ local function verify_bearer_jwt(oidcConfig)
   return json
 end
 
+-- Sets the credential and, with consumer_claim, the consumer. Without a
+-- matching consumer the request gets 403, unless consumer_optional is set.
+local function set_credentials(oidcConfig, claims)
+  local found, err = consumer.find(oidcConfig, claims)
+  if err then
+    kong.log.err("Consumer lookup failed: ", err)
+    return kong.response.error(ngx.HTTP_INTERNAL_SERVER_ERROR)
+  end
+  if oidcConfig.consumer_claim and not found and not oidcConfig.consumer_optional then
+    return kong.response.error(ngx.HTTP_FORBIDDEN)
+  end
+  utils.setCredentials(claims, found)
+end
+
 local function handle(oidcConfig, session_opts)
   local response
 
   if oidcConfig.bearer_jwt_auth_enable then
     response = verify_bearer_jwt(oidcConfig)
     if response then
-      utils.setCredentials(response)
+      set_credentials(oidcConfig, response)
       utils.shareUserinfo(response)
       utils.injectGroups(response, oidcConfig.groups_claim)
       utils.injectHeaders(oidcConfig.header_names, oidcConfig.header_claims, { response })
@@ -189,7 +204,7 @@ local function handle(oidcConfig, session_opts)
   if oidcConfig.introspection_endpoint then
     response = introspect(oidcConfig)
     if response then
-      utils.setCredentials(response)
+      set_credentials(oidcConfig, response)
       utils.shareUserinfo(response)
       utils.injectGroups(response, oidcConfig.groups_claim)
       utils.injectHeaders(oidcConfig.header_names, oidcConfig.header_claims, { response })
@@ -211,7 +226,7 @@ local function handle(oidcConfig, session_opts)
       end
       if response.user or response.id_token then
         -- is there any scenario where lua-resty-openidc would not provide id_token?
-        utils.setCredentials(response.user or response.id_token)
+        set_credentials(oidcConfig, response.user or response.id_token)
         utils.shareUserinfo(response.user or response.id_token)
       end
       if response.user and response.user[oidcConfig.groups_claim]  ~= nil then

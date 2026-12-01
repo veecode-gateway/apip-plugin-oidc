@@ -88,6 +88,16 @@ describe("apip-oidc: (schema)", function()
     assert.equal(0, conf.introspection_cache_ttl)
   end)
 
+  it("maps no consumer by default, and looks one up by username, then custom_id", function()
+    local conf = assert(v(MINIMAL, schema_def)).config
+    assert.equal(ngx.null, conf.consumer_claim)
+    assert.same({ "username", "custom_id" }, conf.consumer_by)
+    assert.is_false(conf.consumer_optional)
+    local ok, err = v(with({ consumer_by = { "email" } }), schema_def)
+    assert.falsy(ok)
+    assert.is_not_nil(err.config.consumer_by)
+  end)
+
   it("accepts vault references for the secrets", function()
     assert(v(with({ client_secret = "{vault://env/oidc-secret}", session_secret = "{vault://env/session}" }),
              schema_def))

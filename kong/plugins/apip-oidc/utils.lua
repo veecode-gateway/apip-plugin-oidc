@@ -62,6 +62,9 @@ function M.get_options(config)
     disable_id_token_header = config.disable_id_token_header,
     disable_access_token_header = config.disable_access_token_header,
     groups_claim = config.groups_claim,
+    consumer_claim = config.consumer_claim,
+    consumer_by = config.consumer_by,
+    consumer_optional = config.consumer_optional,
     skip_already_auth_requests = config.skip_already_auth_requests,
     bearer_jwt_auth_enable = config.bearer_jwt_auth_enable,
     bearer_jwt_auth_allowed_auds = config.bearer_jwt_auth_allowed_auds,
@@ -132,11 +135,11 @@ function M.injectIDToken(idToken, headerName)
   kong.service.request.set_header(headerName, ngx.encode_base64(tokenStr))
 end
 
-function M.setCredentials(user)
+function M.setCredentials(user, consumer)
   local tmp_user = user
   tmp_user.id = user.sub
   tmp_user.username = user.preferred_username
-  set_consumer(nil, tmp_user)
+  set_consumer(consumer, tmp_user)
 end
 
 -- Removes the identity headers the plugin sets, as the client sent them, so

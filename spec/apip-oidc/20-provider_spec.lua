@@ -55,6 +55,19 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
         skip_already_auth_requests = true,
       } }
 
+      bp.consumers:insert({ username = "alice" })
+      local jwt_conf = { bearer_jwt_auth_enable = true, unauth_action = "deny" }
+      local function with(extra)
+        local c = {}
+        for k, v in pairs(jwt_conf) do c[k] = v end
+        for k, v in pairs(extra) do c[k] = v end
+        return c
+      end
+      route("consumer.test", with({ consumer_claim = "preferred_username" }))
+      route("no-consumer.test", with({ consumer_claim = "sub", consumer_by = { "custom_id" } }))
+      route("optional-consumer.test", with({ consumer_claim = "sub", consumer_by = { "custom_id" },
+                                             consumer_optional = true }))
+
       route("introspect.test", {
         introspection_endpoint = provider.INTROSPECTION,
         introspection_endpoint_auth_method = "client_secret_basic",
@@ -114,6 +127,31 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
         })
         local headers = upstream_headers(assert.res_status(200, res))
         assert.same({ "user" }, userinfo(headers).realm_access.roles)
+      end)
+
+      it("maps the token to the consumer named by a claim", function()
+        local res = client:get("/anything", {
+          headers = { host = "consumer.test", authorization = "Bearer " .. provider.access_token() },
+        })
+        local headers = upstream_headers(assert.res_status(200, res))
+        assert.equal("alice", headers["x-consumer-username"])
+        assert.is_string(headers["x-consumer-id"])
+      end)
+
+      it("answers 403 when no consumer matches", function()
+        local res = client:get("/anything", {
+          headers = { host = "no-consumer.test", authorization = "Bearer " .. provider.access_token() },
+        })
+        assert.res_status(403, res)
+      end)
+
+      it("lets the token through without a consumer when consumer_optional is set", function()
+        local res = client:get("/anything", {
+          headers = { host = "optional-consumer.test", authorization = "Bearer " .. provider.access_token() },
+        })
+        local headers = upstream_headers(assert.res_status(200, res))
+        assert.is_nil(headers["x-consumer-username"])
+        assert.is_nil(headers["x-consumer-id"])
       end)
 
       it("rejects a token with a changed signature", function()

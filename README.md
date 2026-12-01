@@ -52,7 +52,7 @@ ngx.ctx.authenticated_credential = {
 
 For successfully authenticated request, possible (anonymous) consumer identity set by higher priority plugin is cleared as part of setting the credentials.
 
-The plugin will try to retrieve the user's groups from a field in the token (default `groups`) and set `kong.ctx.shared.authenticated_groups` so that Kong authorization plugins can make decisions based on the user's group membership.
+The plugin will try to retrieve the user's groups from a field in the token (default `groups`) and set `kong.ctx.shared.authenticated_groups` so that Kong authorization plugins can make decisions based on the user's group membership. Kong's bundled `acl` plugin reads them when the claim is a list: with `config.allow = [ "admins" ]` on the same route, only users whose `groups_claim` lists `admins` pass. When `consumer_claim` maps the user to a consumer, `acl` checks that consumer's ACL groups instead, unless `config.always_use_authenticated_groups` is `true`.
 
 ## Dependencies
 
@@ -112,6 +112,9 @@ export KONG_PLUGINS=bundled,apip-oidc,apip-oidc-acl
 | `config.disable_id_token_header` | `false` | no | Do not send the ID token header |
 | `config.disable_access_token_header` | `false` | no | Do not send the access token header |
 | `config.groups_claim` | `groups` | no | Claim whose value goes to `kong.ctx.shared.authenticated_groups` |
+| `config.consumer_claim` | | no | Claim that names a Kong consumer, for example `preferred_username` or `sub`. When set, the request runs as that consumer, so per-consumer plugins such as `rate-limiting` apply, and a token with no matching consumer gets 403 |
+| `config.consumer_by` | `[ "username", "custom_id" ]` | no | Consumer fields compared with the claim, in order: `id`, `username`, `custom_id`. A renamed consumer can still match its old value for up to 60 s |
+| `config.consumer_optional` | `false` | no | Let a token with no matching consumer through, without a consumer |
 | `config.skip_already_auth_requests` | `false` | no | Skip requests a higher-priority plugin already authenticated |
 | `config.bearer_jwt_auth_enable` | `false` | no | Accept a JWT in the `Authorization: Bearer` header, verified against the provider's keys; checks `iss`, `sub`, `aud`, `exp` and `iat` |
 | `config.bearer_jwt_auth_allowed_auds` | `client_id` | no | `aud` values a bearer JWT may carry |
