@@ -14,6 +14,7 @@ All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.co
 - `discovery` has no default; it was `https://.well-known/openid-configuration`, which never worked.
 - `redirect_uri` is required when the plugin can start a login (`unauth_action = auth` and `bearer_only = false`), and must be a path or an `http(s)` URL. Without it, the plugin used to take the request path with its trailing slash toggled, so each protected path had its own callback to register with the provider.
 - `client_secret` and `session_secret` accept vault references (`{vault://env/...}`).
+- The `X-Userinfo` header and `kong.ctx.shared.apip_oidc_userinfo` carry the provider's claims as they are; the plugin used to add `id` and `username` fields to them. The credential still has `id` (from `sub`) and `username` (from `preferred_username`).
 
 ### Removed
 

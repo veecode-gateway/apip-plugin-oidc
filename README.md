@@ -113,7 +113,7 @@ export KONG_PLUGINS=bundled,apip-oidc,apip-oidc-acl
 | `config.disable_access_token_header` | `false` | no | Do not send the access token header |
 | `config.groups_claim` | `groups` | no | Claim whose value goes to `kong.ctx.shared.authenticated_groups` |
 | `config.consumer_claim` | | no | Claim that names a Kong consumer, for example `preferred_username` or `sub`. When set, the request runs as that consumer, so per-consumer plugins such as `rate-limiting` apply, and a token with no matching consumer gets 403 |
-| `config.consumer_by` | `[ "username", "custom_id" ]` | no | Consumer fields compared with the claim, in order: `id`, `username`, `custom_id`. A renamed consumer can still match its old value for up to 60 s |
+| `config.consumer_by` | `[ "username", "custom_id" ]` | no | Consumer fields compared with the claim, in order: `id`, `username`, `custom_id`. Lookups are cached: a consumer created for a user who was already refused matches within 5 s, and a renamed consumer matches its new value within 60 s; a deleted or renamed consumer never matches its old value |
 | `config.consumer_optional` | `false` | no | Let a token with no matching consumer through, without a consumer |
 | `config.skip_already_auth_requests` | `false` | no | Skip requests a higher-priority plugin already authenticated |
 | `config.bearer_jwt_auth_enable` | `false` | no | Accept a JWT in the `Authorization: Bearer` header, verified against the provider's keys; checks `iss`, `sub`, `aud`, `exp` and `iat` |

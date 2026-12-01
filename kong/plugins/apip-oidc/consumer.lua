@@ -2,11 +2,13 @@
 -- (rate limiting, ACLs by consumer group) apply to OIDC users.
 local M = {}
 
--- Lookups by username or custom_id are cached for this long. Kong invalidates
--- a consumer's cache entry by id only, so a consumer renamed in the meantime
--- may still match its old value until then; a deleted one stops matching at
--- once, since the consumer itself is loaded by id.
+-- Value-to-id lookups are cached for LOOKUP_TTL, and misses for MISS_TTL, so
+-- a consumer created for a new user works within MISS_TTL. The consumer is
+-- then loaded by id, through the cache entry Kong invalidates on every
+-- change, and accepted only if it still has the value: a deleted or renamed
+-- consumer never matches.
 local LOOKUP_TTL = 60
+local MISS_TTL = 5
 
 local function find_id(by, value)
   local consumer, err
@@ -20,8 +22,11 @@ local function find_id(by, value)
   if err then
     return nil, err
   end
+  if consumer then
+    return consumer.id
+  end
   -- false, not nil: kong.cache caches nil with neg_ttl, and 0 means forever.
-  return consumer and consumer.id or false
+  return false, nil, MISS_TTL
 end
 
 local function load(id)
@@ -52,7 +57,7 @@ function M.find(conf, claims)
         if err then
           return nil, err
         end
-        if consumer then
+        if consumer and consumer[by] == value then
           return consumer
         end
       end

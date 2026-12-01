@@ -135,11 +135,9 @@ function M.injectIDToken(idToken, headerName)
   kong.service.request.set_header(headerName, ngx.encode_base64(tokenStr))
 end
 
+-- The claims are left untouched: they may be a cached introspection answer.
 function M.setCredentials(user, consumer)
-  local tmp_user = user
-  tmp_user.id = user.sub
-  tmp_user.username = user.preferred_username
-  set_consumer(consumer, tmp_user)
+  set_consumer(consumer, { id = user.sub, username = user.preferred_username })
 end
 
 -- Removes the identity headers the plugin sets, as the client sent them, so

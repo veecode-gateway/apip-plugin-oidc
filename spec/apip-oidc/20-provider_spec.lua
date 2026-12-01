@@ -68,6 +68,15 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       route("optional-consumer.test", with({ consumer_claim = "sub", consumer_by = { "custom_id" },
                                              consumer_optional = true }))
 
+      route("introspect-consumer.test", {
+        introspection_endpoint = provider.INTROSPECTION,
+        introspection_endpoint_auth_method = "client_secret_basic",
+        introspection_cache_ttl = 60,
+        bearer_only = true,
+        consumer_claim = "sub", -- mockoauth2's introspection answer has no preferred_username
+      })
+      route("code-consumer.test", { session_secret = SESSION_SECRET, consumer_claim = "preferred_username" })
+
       route("introspect.test", {
         introspection_endpoint = provider.INTROSPECTION,
         introspection_endpoint_auth_method = "client_secret_basic",
@@ -136,6 +145,24 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
         local headers = upstream_headers(assert.res_status(200, res))
         assert.equal("alice", headers["x-consumer-username"])
         assert.is_string(headers["x-consumer-id"])
+      end)
+
+      it("maps the consumer on every request, also from a cached introspection answer", function()
+        local token = provider.access_token()
+        for _ = 1, WORKERS * 2 do
+          local res = client:get("/anything", {
+            headers = { host = "introspect-consumer.test", authorization = "Bearer " .. token },
+          })
+          local headers = upstream_headers(assert.res_status(200, res))
+          assert.equal("alice", headers["x-consumer-username"])
+        end
+      end)
+
+      it("maps the consumer in the authorization code flow", function()
+        local cookie = provider.log_in(client, "code-consumer.test")
+        local res = client:get("/anything", { headers = { host = "code-consumer.test", cookie = cookie } })
+        local headers = upstream_headers(assert.res_status(200, res))
+        assert.equal("alice", headers["x-consumer-username"])
       end)
 
       it("answers 403 when no consumer matches", function()
