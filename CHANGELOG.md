@@ -14,6 +14,7 @@ All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.co
 - `discovery` has no default; it was `https://.well-known/openid-configuration`, which never worked.
 - `redirect_uri` is required when the plugin can start a login (`unauth_action = auth` and `bearer_only = false`), and must be a path or an `http(s)` URL. Without it, the plugin used to take the request path with its trailing slash toggled, so each protected path had its own callback to register with the provider.
 - `client_secret` and `session_secret` accept vault references (`{vault://env/...}`).
+- The `X-Userinfo` header and `kong.ctx.shared.apip_oidc_userinfo` carry the provider's claims as they are; the plugin used to add `id` and `username` fields to them. The credential still has `id` (from `sub`) and `username` (from `preferred_username`).
 
 ### Removed
 
@@ -30,6 +31,7 @@ All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.co
   - Entries fetched with `ssl_verify = false` are kept apart and never serve a route that verifies.
   - `introspection_cache_ttl` (default 0, off): caches active introspection answers, never past the token's `exp`. Inactive answers and errors are never cached. A cached answer keeps a revoked token working for that long, so turn it on knowingly; 60 s is a reasonable value.
   - `0` turns each cache off. In DB-less mode, loading a new configuration empties them.
+- `consumer_claim`, `consumer_by` and `consumer_optional` map the authenticated user to a Kong consumer, so per-consumer plugins such as `rate-limiting` apply to OIDC users. A token whose claim matches no consumer gets 403 unless `consumer_optional` is set.
 
 ## 1.4.0.5
 

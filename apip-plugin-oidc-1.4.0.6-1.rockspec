@@ -34,6 +34,7 @@ build = {
   type = "builtin",
   modules = {
     ["kong.plugins.apip-oidc.cache"] = "kong/plugins/apip-oidc/cache.lua",
+    ["kong.plugins.apip-oidc.consumer"] = "kong/plugins/apip-oidc/consumer.lua",
     ["kong.plugins.apip-oidc.filter"] = "kong/plugins/apip-oidc/filter.lua",
     ["kong.plugins.apip-oidc.handler"] = "kong/plugins/apip-oidc/handler.lua",
     ["kong.plugins.apip-oidc.schema"] = "kong/plugins/apip-oidc/schema.lua",
