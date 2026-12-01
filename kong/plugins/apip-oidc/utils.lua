@@ -40,7 +40,7 @@ function M.get_options(config)
     scope = config.scope,
     validate_scope = config.validate_scope,
     -- openidc reads ssl_verify as a string and verifies unless it is "no".
-    ssl_verify = config.ssl_verify and "yes" or "no",
+    ssl_verify = config.ssl_verify == false and "no" or "yes",
     use_jwks = config.use_jwks,
     token_endpoint_auth_method = config.token_endpoint_auth_method,
     recovery_page_path = config.recovery_page_path,
@@ -197,11 +197,16 @@ function M.injectHeaders(header_names, header_claims, sources)
   end
 end
 
--- The bearer token in the Authorization header, or nil.
+-- The bearer token in the Authorization header, or nil, read as openidc
+-- reads it: everything after the first space.
 function M.bearer_token()
   local header = ngx.req.get_headers()['Authorization']
-  if type(header) == "string" then
-    return header:match("^[Bb][Ee][Aa][Rr][Ee][Rr]%s+(%S+)")
+  if type(header) ~= "string" then
+    return nil
+  end
+  local divider = header:find(" ", 1, true)
+  if divider and header:sub(1, divider - 1):lower() == "bearer" then
+    return header:sub(divider + 1)
   end
 end
 

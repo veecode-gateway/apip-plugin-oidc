@@ -214,6 +214,24 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       assert.is_nil(counts["p1 discovery"])
     end)
 
+    it("fetches the JWKS at most once per jwks_refresh_min_interval while the fetch fails", function()
+      local stranger = new_key("unknown")
+      assert.equal(200, get("a.test", token(KEYS.a, P1)))
+      local fd = assert(io.open(JWKS_FILES.p1, "w"))
+      assert(fd:write("not json"))
+      assert(fd:close())
+      ngx.sleep(1.1) -- a.test's jwks_refresh_min_interval
+      mock:clean()
+      for i = 1, N do
+        assert.equal(401, get("a.test", token(stranger, P1, "failing-" .. i)))
+      end
+      local counts = count(mock)
+      report(label(N .. " tokens with unknown kids, JWKS failing"), counts)
+      assert.equal(1, counts["p1 jwks"])
+      -- the cached keys still work
+      assert.equal(200, get("a.test", token(KEYS.a, P1)))
+    end)
+
     -- openidc 1.8.0's jwt_verification cache would answer for any route; the
     -- plugin turns it off.
     it("checks audience and provider on every request, whatever dicts are declared", function()

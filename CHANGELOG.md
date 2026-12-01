@@ -4,7 +4,7 @@ All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.co
 
 ## 1.4.0.6
 
-**Breaking:** the configuration changes; no APIP release shipped an earlier version. Update a `1.4.0.5` configuration as follows.
+**Breaking:** the configuration changes; no APIP release shipped an earlier version. Update a `1.4.0.5` configuration as follows. In DB mode, Kong does not revalidate stored plugin configurations, and a stored string `"no"` reads as true: delete and recreate every `apip-oidc` plugin rather than upgrading in place.
 
 ### Changed
 
@@ -25,7 +25,9 @@ All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.co
 - The plugin caches provider data in `kong.cache` (per worker, then per node), with no nginx configuration. Before, it fetched the discovery document and, for bearer JWTs, the provider's keys on every request, because Kong declares none of `lua-resty-openidc`'s shared dicts. Measured with 4 workers and 20 requests: 1 discovery and 1 JWKS fetch instead of 20 each.
   - `discovery_cache_ttl` (default 3600 s).
   - `jwks_cache_ttl` (default 3600 s): signing keys, by key id. A key the provider removes keeps validating tokens until it expires.
-  - `jwks_refresh_min_interval` (default 30 s): a token signed with a key id missing from the cached keys refetches them at most once per interval per node. A new key works on its first token, and tokens with made-up key ids no longer make every request call the provider (before: one or two JWKS fetches per such request).
+  - `jwks_refresh_min_interval` (default 30 s): a token signed with a key id missing from the cached keys refetches them at most once per interval per node, whether or not the fetch succeeds. A new key works on its first token unless the keys were fetched less than an interval ago, and tokens with made-up key ids no longer make every request call the provider (before: one or two JWKS fetches per such request).
+  - While the provider cannot be reached, Kong keeps serving an expired discovery document or key set, 30 s at a time (`db_resurrect_ttl`), so logins and bearer tokens keep working through an outage; a key the provider removed during the outage also keeps working until it is reachable again.
+  - Entries fetched with `ssl_verify = false` are kept apart and never serve a route that verifies.
   - `introspection_cache_ttl` (default 0, off): caches active introspection answers, never past the token's `exp`. Inactive answers and errors are never cached. A cached answer keeps a revoked token working for that long, so turn it on knowingly; 60 s is a reasonable value.
   - `0` turns each cache off. In DB-less mode, loading a new configuration empties them.
 

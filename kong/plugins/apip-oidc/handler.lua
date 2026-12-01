@@ -47,16 +47,20 @@ end
 
 local function make_oidc(oidcConfig, session_opts)
   ngx.log(ngx.DEBUG, "OidcHandler calling authenticate, requested path: " .. ngx.var.request_uri)
-  local doc
+  local doc, err
   if needs_discovery(oidcConfig) then
-    doc = cache.discovery(oidcConfig)
+    doc, err = cache.discovery(oidcConfig)
+    if err then
+      kong.log.err("Discovery document retrieval failed: ", err)
+    end
   else
     doc = cache.cached_discovery(oidcConfig)
   end
   if doc then
     oidcConfig.discovery = doc
   end
-  local res, err = require("resty.openidc").authenticate(oidcConfig, ngx.var.request_uri,
+  local res
+  res, err = require("resty.openidc").authenticate(oidcConfig, ngx.var.request_uri,
                                                           oidcConfig.unauth_action, session_opts)
 
   if err then
@@ -77,8 +81,11 @@ local function introspect(oidcConfig)
   if utils.has_bearer_access_token() or oidcConfig.bearer_only then
     local res, err
     if oidcConfig.use_jwks then
-      local opts
-      opts, err = use_cached_keys(oidcConfig, oidcConfig)
+      -- A copy: the code flow may run next with oidcConfig, and must not
+      -- verify the ID token with the bearer token's key.
+      local opts = {}
+      for k, v in pairs(oidcConfig) do opts[k] = v end
+      opts, err = use_cached_keys(oidcConfig, opts)
       if opts then
         res, err = require("resty.openidc").bearer_jwt_verify(opts)
       end

@@ -90,8 +90,8 @@ export KONG_PLUGINS=bundled,apip-oidc,apip-oidc-acl
 | `config.introspection_endpoint_auth_method` | | no | `client_secret_basic`, `client_secret_post` or `client_secret_jwt` |
 | `config.introspection_cache_ttl` | `0` | no | Seconds to cache an active introspection answer, never past the token's `exp`; `0` turns the cache off. A cached answer keeps a revoked token working that long; `60` is a reasonable value when the provider is slow or rate-limited |
 | `config.discovery_cache_ttl` | `3600` | no | Seconds to cache the discovery document per node; `0` turns the cache off |
-| `config.jwks_cache_ttl` | `3600` | no | Seconds to cache the provider's signing keys per node. A key the provider removes keeps validating tokens until then. `0` turns the cache off |
-| `config.jwks_refresh_min_interval` | `30` | no | A bearer JWT signed with a key that is not in the cached set refetches the keys at most once per this many seconds per node, so a new key works on its first token and unknown key ids cannot make every request call the provider |
+| `config.jwks_cache_ttl` | `3600` | no | Seconds to cache the provider's signing keys per node. A key the provider removes keeps validating tokens until then, or for as long as the provider cannot be reached. `0` turns the cache off |
+| `config.jwks_refresh_min_interval` | `30` | no | A bearer JWT signed with a key that is not in the cached set refetches the keys at most once per this many seconds per node, whether or not the fetch succeeds. A new key works on its first token unless the keys were fetched less than this long ago, and unknown key ids cannot make every request call the provider |
 | `config.bearer_only` | `false` | no | Only validate bearer tokens; never redirect to the provider |
 | `config.validate_scope` | `false` | no | With introspection or `use_jwks`, require `config.scope` in the token's `scope` (403 otherwise) |
 | `config.use_jwks` | `false` | no | With `introspection_endpoint`, verify bearer tokens as JWTs against the provider's keys instead of introspecting them |

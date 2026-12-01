@@ -1,6 +1,9 @@
 -- Provider data cached in kong.cache: an LRU per worker in front of a shared
 -- dict per node, purged when a DB-less node loads a new configuration. A TTL
 -- of 0 turns a cache off. See docs/research/oidc-caching.md in apip-plugins.
+--
+-- While the provider cannot be reached, kong.cache keeps serving an expired
+-- discovery document or key set, 30 s (db_resurrect_ttl) at a time.
 local cjson = require "cjson.safe"
 local http = require "resty.http"
 local sha256_hex = require("kong.tools.sha256").sha256_hex
@@ -8,6 +11,13 @@ local sha256_hex = require("kong.tools.sha256").sha256_hex
 local M = {}
 
 local PREFIX = "apip-oidc:"
+-- lua-resty-http waits 60 s by default.
+local DEFAULT_TIMEOUT = 10000
+
+-- Entries fetched without TLS verification never serve routes that verify.
+local function prefix(conf)
+  return PREFIX .. (conf.ssl_verify == "no" and "insecure:" or "")
+end
 
 
 local function openidc()
@@ -42,7 +52,7 @@ function M.discovery(conf)
   if type(conf.discovery) == "table" then
     return conf.discovery
   end
-  return cached(PREFIX .. "discovery:" .. conf.discovery, conf.discovery_cache_ttl, fetch_discovery, conf)
+  return cached(prefix(conf) .. "discovery:" .. conf.discovery, conf.discovery_cache_ttl, fetch_discovery, conf)
 end
 
 
@@ -54,7 +64,7 @@ function M.cached_discovery(conf)
   if conf.discovery_cache_ttl <= 0 then
     return nil
   end
-  local _, _, doc = kong.cache:probe(PREFIX .. "discovery:" .. conf.discovery)
+  local _, _, doc = kong.cache:probe(prefix(conf) .. "discovery:" .. conf.discovery)
   return doc
 end
 
@@ -81,9 +91,7 @@ end
 
 local function fetch_jwks(conf, uri)
   local httpc = http.new()
-  if conf.timeout then
-    httpc:set_timeout(conf.timeout)
-  end
+  httpc:set_timeout(conf.timeout or DEFAULT_TIMEOUT)
   if conf.proxy_opts and (conf.proxy_opts.http_proxy or conf.proxy_opts.https_proxy) then
     httpc:set_proxy_options(conf.proxy_opts)
   end
@@ -128,10 +136,21 @@ local function lookup(entry, kid)
   end
 end
 
+local NO_KEY = "no key in the JWKS matches the token"
+
+local function found(entry, kid)
+  local pem = lookup(entry, kid)
+  if pem then
+    return pem
+  end
+  return nil, NO_KEY
+end
+
 -- The PEM of the key that signed `token`, from the JWKS at `uri`. A key id
 -- missing from the cached set refetches it, at most once per
--- jwks_refresh_min_interval per node, so a rotated-in key works on its first
--- token and unknown key ids cannot make every request call the provider.
+-- jwks_refresh_min_interval per node: a rotated-in key works on its first
+-- token unless the keys were fetched less than that long ago, and unknown key
+-- ids cannot make every request call the provider, even while it fails.
 function M.public_key(conf, uri, token)
   local jwt = require("resty.jwt"):load_jwt(token)
   if not jwt or not jwt.valid or type(jwt.header) ~= "table" then
@@ -147,10 +166,10 @@ function M.public_key(conf, uri, token)
     if not entry then
       return nil, err
     end
-    return lookup(entry, kid) or nil, "no key in the JWKS matches the token"
+    return found(entry, kid)
   end
 
-  local key = PREFIX .. "jwks:" .. uri
+  local key = prefix(conf) .. "jwks:" .. uri
   local opts = { ttl = conf.jwks_cache_ttl }
   local entry, err = kong.cache:get(key, opts, fetch_jwks, conf, uri)
   if not entry then
@@ -172,13 +191,22 @@ function M.public_key(conf, uri, token)
   end
 
   if ngx.now() - entry.fetched_at < conf.jwks_refresh_min_interval then
-    return nil, "no key in the JWKS matches the token"
+    return nil, NO_KEY
+  end
+  -- One attempt per interval and node, whether or not the fetch succeeds.
+  local first = false
+  kong.cache:get(key .. ":refresh", { ttl = conf.jwks_refresh_min_interval }, function()
+    first = true
+    return true
+  end)
+  if not first then
+    return nil, NO_KEY
   end
   entry, err = kong.cache:renew(key, opts, fetch_jwks, conf, uri)
   if not entry then
     return nil, err
   end
-  return lookup(entry, kid) or nil, "no key in the JWKS matches the token"
+  return found(entry, kid)
 end
 
 
