@@ -11,9 +11,10 @@ M.CLIENT_ID = "kong"
 M.CLIENT_SECRET = "secret"
 
 
--- An access token (a signed JWT) from the client credentials grant.
-function M.access_token()
-  local res = assert(http.new():request_uri(M.BASE .. "/token", {
+-- An access token (a signed JWT) from the client credentials grant. `base`
+-- defaults to M.BASE; the token's issuer is the base it was asked from.
+function M.access_token(base)
+  local res = assert(http.new():request_uri((base or M.BASE) .. "/token", {
     method = "POST",
     body = "grant_type=client_credentials&scope=openid&client_id=" .. M.CLIENT_ID
            .. "&client_secret=" .. M.CLIENT_SECRET,
@@ -33,14 +34,14 @@ end
 
 
 -- Logs in through the authorization code flow on a Kong route; returns the
--- session cookie.
-function M.log_in(client, host)
+-- session cookie. `base` is the provider base the route's discovery uses.
+function M.log_in(client, host, base)
   -- Each body is read so the next request can reuse the connection.
   local res = client:get("/anything", { headers = { host = host } })
   res:read_body()
   assert(res.status == 302, "expected a redirect to the provider, got " .. res.status)
   local authorize = res.headers["Location"]
-  assert(authorize:find(M.BASE .. "/authorize?", 1, true), authorize)
+  assert(authorize:find((base or M.BASE) .. "/authorize?", 1, true), authorize)
   local state_cookie = M.cookies(res)
 
   local callback = M.authorize(authorize)
