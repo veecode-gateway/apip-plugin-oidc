@@ -37,6 +37,11 @@ local function introspect(oidcConfig)
       res, err = require("resty.openidc").bearer_jwt_verify(oidcConfig)
     else
       res, err = require("resty.openidc").introspect(oidcConfig)
+      -- openidc 1.8.0 accepts any truthy "active", such as the string "false";
+      -- 1.9.3 requires the boolean true.
+      if not err and (type(res) ~= "table" or res.active ~= true) then
+        err = "invalid token"
+      end
     end
     if err then
       if oidcConfig.bearer_only == "yes" then
@@ -77,7 +82,8 @@ local function verify_bearer_jwt(oidcConfig)
     token_signing_alg_values_expected = oidcConfig.bearer_jwt_auth_signing_algs,
     discovery = oidcConfig.discovery,
     timeout = oidcConfig.timeout,
-    ssl_verify = oidcConfig.ssl_verify
+    ssl_verify = oidcConfig.ssl_verify,
+    jwt_verification_cache_ignore = true,
   }
 
   local discovery_doc, err = require("resty.openidc").get_discovery_doc(opts)
@@ -143,6 +149,13 @@ local function handle(oidcConfig, session_opts)
   if response == nil then
     response = make_oidc(oidcConfig, session_opts)
     if response then
+      -- openidc 1.8.0 rejects a missing aud and compares a string or a list
+      -- with client_id, but accepts any other type unchecked; 1.9.x rejects it.
+      local aud = response.id_token and response.id_token.aud
+      if aud ~= nil and type(aud) ~= "string" and type(aud) ~= "table" then
+        kong.log.err("ID token audience is neither a string nor a list")
+        return kong.response.error(ngx.HTTP_UNAUTHORIZED)
+      end
       if response.user or response.id_token then
         -- is there any scenario where lua-resty-openidc would not provide id_token?
         utils.setCredentials(response.user or response.id_token)

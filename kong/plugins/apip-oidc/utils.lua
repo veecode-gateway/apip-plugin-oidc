@@ -70,6 +70,9 @@ function M.get_options(config, ngx)
     redirect_after_logout_with_id_token_hint = config.redirect_after_logout_with_id_token_hint == "yes",
     post_logout_redirect_uri = config.post_logout_redirect_uri,
     unauth_action = config.unauth_action,
+    -- On a hit, openidc 1.8.0's jwt_verification cache skips the signature and
+    -- the claim checks, and its key names neither the provider nor the audience.
+    jwt_verification_cache_ignore = true,
     userinfo_header_name = config.userinfo_header_name,
     id_token_header_name = config.id_token_header_name,
     access_token_header_name = config.access_token_header_name,
