@@ -1,6 +1,8 @@
-# Fake OpenID provider for the provider specs (spec/**/20-provider_spec.lua).
-# Every token for client "kong" carries the claims below; logins skip the
-# login page. Issuer: http://mockoauth2:8080/default
+# Fake OpenID provider for the provider specs (spec/**/2*_spec.lua and
+# spec/apip-oidc/30-provider_requests_spec.lua). Every token for client "kong"
+# carries the claims below; logins skip the login page. Issuers:
+# http://mockoauth2:8080/default, and count-code, count-jwt and
+# count-introspect, which keep the request-count measurements apart.
 services:
   mockoauth2:
     image: ghcr.io/navikt/mock-oauth2-server:${MOCKOAUTH2:-7.0.2}
@@ -9,6 +11,18 @@ services:
       JSON_CONFIG: >-
         {"interactiveLogin": false,
          "tokenCallbacks": [{"issuerId": "default", "tokenExpiry": 300,
+           "requestMappings": [{"requestParam": "client_id", "match": "kong",
+             "claims": {"sub": "alice", "preferred_username": "alice", "aud": ["kong"],
+                        "realm_access": {"roles": ["user"]}}}]},
+          {"issuerId": "count-code", "tokenExpiry": 300,
+           "requestMappings": [{"requestParam": "client_id", "match": "kong",
+             "claims": {"sub": "alice", "preferred_username": "alice", "aud": ["kong"],
+                        "realm_access": {"roles": ["user"]}}}]},
+          {"issuerId": "count-jwt", "tokenExpiry": 300,
+           "requestMappings": [{"requestParam": "client_id", "match": "kong",
+             "claims": {"sub": "alice", "preferred_username": "alice", "aud": ["kong"],
+                        "realm_access": {"roles": ["user"]}}}]},
+          {"issuerId": "count-introspect", "tokenExpiry": 300,
            "requestMappings": [{"requestParam": "client_id", "match": "kong",
              "claims": {"sub": "alice", "preferred_username": "alice", "aud": ["kong"],
                         "realm_access": {"roles": ["user"]}}}]}]}
