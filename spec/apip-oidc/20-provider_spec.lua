@@ -31,6 +31,7 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
         local conf = {
           client_id = provider.CLIENT_ID,
           client_secret = provider.CLIENT_SECRET,
+          redirect_uri = "/cb",
           discovery = provider.DISCOVERY,
         }
         for k, v in pairs(config) do conf[k] = v end
@@ -38,9 +39,9 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       end
 
       route("code.test", { session_secret = SESSION_SECRET })
-      route("jwt.test", { bearer_jwt_auth_enable = "yes", unauth_action = "deny" })
+      route("jwt.test", { bearer_jwt_auth_enable = true, unauth_action = "deny" })
       route("filtered.test", { filters = "^/" })
-      route("noinfo.test", { bearer_jwt_auth_enable = "yes", unauth_action = "deny", disable_userinfo_header = "yes" })
+      route("noinfo.test", { bearer_jwt_auth_enable = true, unauth_action = "deny", disable_userinfo_header = true })
 
       local consumer = bp.consumers:insert({ username = "bob" })
       bp.keyauth_credentials:insert({ key = "bob-key", consumer = { id = consumer.id } })
@@ -49,14 +50,15 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       bp.plugins:insert { name = PLUGIN_NAME, route = { id = skip.id }, config = {
         client_id = provider.CLIENT_ID,
         client_secret = provider.CLIENT_SECRET,
+        redirect_uri = "/cb",
         discovery = provider.DISCOVERY,
-        skip_already_auth_requests = "yes",
+        skip_already_auth_requests = true,
       } }
 
       route("introspect.test", {
         introspection_endpoint = provider.INTROSPECTION,
         introspection_endpoint_auth_method = "client_secret_basic",
-        bearer_only = "yes",
+        bearer_only = true,
       })
 
       assert(helpers.start_kong({

@@ -17,57 +17,38 @@ local function formatAsBearerToken(token)
   return "Bearer " .. token
 end
 
-function M.get_redirect_uri(ngx)
-  local function drop_query()
-    local uri = ngx.var.request_uri
-    local x = uri:find("?")
-    if x then
-      return uri:sub(1, x - 1)
-    else
-      return uri
-    end
-  end
-
-  local function tackle_slash(path)
-    local args = ngx.req.get_uri_args()
-    if args and args.code then
-      return path
-    elseif path == "/" then
-      return "/cb"
-    elseif path:sub(-1) == "/" then
-      return path:sub(1, -2)
-    else
-      return path .. "/"
-    end
-  end
-
-  return tackle_slash(drop_query())
-end
-
-function M.get_options(config, ngx)
+function M.get_options(config)
   return {
     client_id = config.client_id,
     client_secret = config.client_secret,
     discovery = config.discovery,
+    discovery_cache_ttl = config.discovery_cache_ttl,
+    jwks_cache_ttl = config.jwks_cache_ttl,
+    jwks_refresh_min_interval = config.jwks_refresh_min_interval,
+    -- Keys for ID tokens in the authorization code flow, when an operator
+    -- declares openidc's jwks dict.
+    jwk_expires_in = config.jwks_cache_ttl,
     introspection_endpoint = config.introspection_endpoint,
     introspection_endpoint_auth_method = config.introspection_endpoint_auth_method,
-    introspection_cache_ignore = config.introspection_cache_ignore,
+    introspection_cache_ttl = config.introspection_cache_ttl,
+    -- The plugin caches introspection itself (cache.lua).
+    introspection_cache_ignore = true,
     timeout = config.timeout,
     bearer_only = config.bearer_only,
     realm = config.realm,
-    redirect_uri = config.redirect_uri or M.get_redirect_uri(ngx),
+    redirect_uri = config.redirect_uri,
     scope = config.scope,
     validate_scope = config.validate_scope,
-    response_type = config.response_type,
-    ssl_verify = config.ssl_verify,
+    -- openidc reads ssl_verify as a string and verifies unless it is "no".
+    ssl_verify = config.ssl_verify and "yes" or "no",
     use_jwks = config.use_jwks,
     token_endpoint_auth_method = config.token_endpoint_auth_method,
     recovery_page_path = config.recovery_page_path,
     filters = parseFilters((config.filters or "") .. "," .. (config.ignore_auth_filters or "")),
     logout_path = config.logout_path,
-    revoke_tokens_on_logout = config.revoke_tokens_on_logout == "yes",
+    revoke_tokens_on_logout = config.revoke_tokens_on_logout,
     redirect_after_logout_uri = config.redirect_after_logout_uri,
-    redirect_after_logout_with_id_token_hint = config.redirect_after_logout_with_id_token_hint == "yes",
+    redirect_after_logout_with_id_token_hint = config.redirect_after_logout_with_id_token_hint,
     post_logout_redirect_uri = config.post_logout_redirect_uri,
     unauth_action = config.unauth_action,
     -- On a hit, openidc 1.8.0's jwt_verification cache skips the signature and
@@ -76,13 +57,13 @@ function M.get_options(config, ngx)
     userinfo_header_name = config.userinfo_header_name,
     id_token_header_name = config.id_token_header_name,
     access_token_header_name = config.access_token_header_name,
-    access_token_as_bearer = config.access_token_as_bearer == "yes",
-    disable_userinfo_header = config.disable_userinfo_header == "yes",
-    disable_id_token_header = config.disable_id_token_header == "yes",
-    disable_access_token_header = config.disable_access_token_header == "yes",
+    access_token_as_bearer = config.access_token_as_bearer,
+    disable_userinfo_header = config.disable_userinfo_header,
+    disable_id_token_header = config.disable_id_token_header,
+    disable_access_token_header = config.disable_access_token_header,
     groups_claim = config.groups_claim,
-    skip_already_auth_requests = config.skip_already_auth_requests == "yes",
-    bearer_jwt_auth_enable = config.bearer_jwt_auth_enable == "yes",
+    skip_already_auth_requests = config.skip_already_auth_requests,
+    bearer_jwt_auth_enable = config.bearer_jwt_auth_enable,
     bearer_jwt_auth_allowed_auds = config.bearer_jwt_auth_allowed_auds,
     bearer_jwt_auth_signing_algs = config.bearer_jwt_auth_signing_algs,
     header_names = config.header_names or {},
@@ -213,6 +194,14 @@ function M.injectHeaders(header_names, header_claims, sources)
         break
       end
     end
+  end
+end
+
+-- The bearer token in the Authorization header, or nil.
+function M.bearer_token()
+  local header = ngx.req.get_headers()['Authorization']
+  if type(header) == "string" then
+    return header:match("^[Bb][Ee][Aa][Rr][Ee][Rr]%s+(%S+)")
   end
 end
 

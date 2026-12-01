@@ -1,5 +1,6 @@
--- Counts the requests apip-oidc sends to the provider, per endpoint and flow,
--- with lua-resty-openidc's shared dicts absent and declared. Every provider
+-- Counts the requests apip-oidc sends to the provider, per endpoint and flow.
+-- apip-oidc caches provider data in kong.cache, so declaring
+-- lua-resty-openidc's shared dicts must change nothing. Every provider
 -- call goes through a logging proxy (Kong's http_mock) in front of the
 -- mockoauth2 Pongo dependency. Host is passed through, so the provider names
 -- the proxy as issuer and every endpoint it advertises is counted too.
@@ -31,7 +32,7 @@ local function discovery(issuer)
 end
 
 
--- How the dicts reach nginx. Both declared variants must give the same counts.
+-- How the dicts reach nginx. Every variant must give the same counts.
 local function include_file()
   local filename = pl_path.abspath(os.tmpname() .. ".conf")
   local fd = assert(io.open(filename, "w"))
@@ -43,11 +44,11 @@ local function include_file()
 end
 
 local VARIANTS = {
-  { name = "dicts absent", conf = {}, cached = false },
-  { name = "dicts via nginx_http_lua_shared_dict", cached = true, conf = {
+  { name = "dicts absent", conf = {} },
+  { name = "dicts via nginx_http_lua_shared_dict", conf = {
     nginx_http_lua_shared_dict = table.concat(DICTS, " 1m; lua_shared_dict ") .. " 1m",
   } },
-  { name = "dicts via nginx_http_include", cached = true, conf = {
+  { name = "dicts via nginx_http_include", conf = {
     nginx_http_include = include_file(),
   } },
 }
@@ -138,7 +139,7 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
 
       local function route(host, config)
         local r = bp.routes:insert({ hosts = { host } })
-        local conf = { client_id = provider.CLIENT_ID, client_secret = provider.CLIENT_SECRET }
+        local conf = { client_id = provider.CLIENT_ID, client_secret = provider.CLIENT_SECRET, redirect_uri = "/cb" }
         for k, v in pairs(config) do conf[k] = v end
         bp.plugins:insert { name = PLUGIN_NAME, route = { id = r.id }, config = conf }
       end
@@ -146,14 +147,21 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       route("code.test", { discovery = discovery("count-code"), session_secret = SESSION_SECRET })
       route("jwt.test", {
         discovery = discovery("count-jwt"),
-        bearer_jwt_auth_enable = "yes",
+        bearer_jwt_auth_enable = true,
         unauth_action = "deny",
       })
       route("introspect.test", {
         discovery = discovery("count-introspect"),
         introspection_endpoint = base("count-introspect") .. "/introspect",
         introspection_endpoint_auth_method = "client_secret_basic",
-        bearer_only = "yes",
+        bearer_only = true,
+      })
+      route("introspect-cached.test", {
+        discovery = discovery("count-introspect"),
+        introspection_endpoint = base("count-introspect") .. "/introspect",
+        introspection_endpoint_auth_method = "client_secret_basic",
+        introspection_cache_ttl = 60,
+        bearer_only = true,
       })
 
       local conf = {
@@ -188,7 +196,7 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
 
       -- The browser's authorize request is not Kong's.
       assert.equal(1, login.authorize)
-      assert.equal(variant.cached and 1 or 2, login.discovery)
+      assert.equal(1, login.discovery)
       assert.equal(1, login.token)
       assert.equal(1, login.jwks)
       assert.equal(1, login.userinfo)
@@ -202,8 +210,8 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       local counts = count(tap)
       report(label("bearer JWT, " .. N .. " requests"), counts, elapsed)
 
-      assert.equal(variant.cached and 1 or N, counts.discovery)
-      assert.equal(variant.cached and 1 or N, counts.jwks)
+      assert.equal(1, counts.discovery)
+      assert.equal(1, counts.jwks)
     end)
 
     it("introspection", function()
@@ -213,9 +221,19 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       local counts = count(tap)
       report(label("introspection, " .. N .. " requests"), counts, elapsed)
 
-      -- introspection_cache_ignore is the string "no", which openidc reads as
-      -- true, so the introspection cache stays off even with the dict.
+      -- introspection_cache_ttl defaults to 0: every request asks the provider.
       assert.equal(N, counts.introspect)
+      assert.is_nil(counts.discovery)
+    end)
+
+    it("introspection with introspection_cache_ttl", function()
+      local token = provider.access_token(base("count-introspect"))
+      tap:clean()
+      local elapsed = proxy_n({ host = "introspect-cached.test", authorization = "Bearer " .. token })
+      local counts = count(tap)
+      report(label("cached introspection, " .. N .. " requests"), counts, elapsed)
+
+      assert.equal(1, counts.introspect)
       assert.is_nil(counts.discovery)
     end)
   end)

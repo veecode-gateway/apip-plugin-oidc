@@ -18,6 +18,7 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
         config = {
           client_id = "kong",
           client_secret = "secret",
+          redirect_uri = "/cb",
           -- never fetched: no request below reaches discovery
           discovery = "https://idp.invalid/.well-known/openid-configuration",
           unauth_action = "deny",

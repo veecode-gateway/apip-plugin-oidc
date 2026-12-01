@@ -1,10 +1,10 @@
 package = "apip-plugin-oidc"
-version = "1.4.0.5-1"
+version = "1.4.0.6-1"
 supported_platforms = { "linux", "macosx" }
 
 source = {
   url = "git+https://github.com/veecode-gateway/apip-plugin-oidc.git",
-  tag = "v1.4.0.5",
+  tag = "v1.4.0.6",
 }
 
 description = {
@@ -33,6 +33,7 @@ dependencies = {
 build = {
   type = "builtin",
   modules = {
+    ["kong.plugins.apip-oidc.cache"] = "kong/plugins/apip-oidc/cache.lua",
     ["kong.plugins.apip-oidc.filter"] = "kong/plugins/apip-oidc/filter.lua",
     ["kong.plugins.apip-oidc.handler"] = "kong/plugins/apip-oidc/handler.lua",
     ["kong.plugins.apip-oidc.schema"] = "kong/plugins/apip-oidc/schema.lua",

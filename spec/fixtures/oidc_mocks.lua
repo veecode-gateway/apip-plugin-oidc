@@ -10,7 +10,9 @@ local EXIT = {}
 
 function M.setup()
   saved = { ngx = _G.ngx, kong = _G.kong }
-  local state = { logs = {}, headers = {}, cleared = {}, openidc = {} }
+  local state = { logs = {}, headers = {}, cleared = {}, openidc = {
+    get_discovery_doc = function() return {} end,
+  } }
 
   _G.ngx = {
     DEBUG = "debug",
@@ -82,7 +84,23 @@ function M.teardown()
   package.preload["resty.openidc"] = nil
 end
 
+-- Schema defaults the handler relies on, with every cache off.
+local DEFAULTS = {
+  discovery = "https://idp.test/.well-known/openid-configuration",
+  discovery_cache_ttl = 0,
+  jwks_cache_ttl = 0,
+  jwks_refresh_min_interval = 30,
+  introspection_cache_ttl = 0,
+  ssl_verify = true,
+  unauth_action = "auth",
+}
+
 function M.access(handler, conf)
+  for k, v in pairs(DEFAULTS) do
+    if conf[k] == nil then
+      conf[k] = v
+    end
+  end
   local ok, err = pcall(handler.access, handler, conf)
   if not ok and err ~= EXIT then
     error(err, 0)

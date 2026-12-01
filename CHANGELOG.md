@@ -2,6 +2,33 @@
 
 All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.com/revomatico/kong-oidc), itself a fork of [nokia/kong-oidc](https://github.com/nokia/kong-oidc). Both upstreams are archived. This fork starts from revomatico's `v1.4.0-1` (commit `1b67d1a`); the handler `VERSION` stays upstream's `1.3.0`.
 
+## 1.4.0.6
+
+**Breaking:** the configuration changes; no APIP release shipped an earlier version. Update a `1.4.0.5` configuration as follows.
+
+### Changed
+
+- These fields are booleans instead of the strings `"yes"` and `"no"`: `bearer_only`, `validate_scope`, `ssl_verify`, `use_jwks`, `redirect_after_logout_with_id_token_hint`, `access_token_as_bearer`, `disable_userinfo_header`, `disable_id_token_header`, `disable_access_token_header`, `revoke_tokens_on_logout`, `skip_already_auth_requests`, `bearer_jwt_auth_enable`.
+- `unauth_action` accepts only `auth` or `deny`; anything else used to mean `deny`.
+- `token_endpoint_auth_method` and `introspection_endpoint_auth_method` accept only `client_secret_basic`, `client_secret_post` or `client_secret_jwt`, the methods `lua-resty-openidc` can use with the plugin's settings.
+- `discovery` has no default; it was `https://.well-known/openid-configuration`, which never worked.
+- `redirect_uri` is required when the plugin can start a login (`unauth_action = auth` and `bearer_only = false`), and must be a path or an `http(s)` URL. Without it, the plugin used to take the request path with its trailing slash toggled, so each protected path had its own callback to register with the provider.
+- `client_secret` and `session_secret` accept vault references (`{vault://env/...}`).
+
+### Removed
+
+- `response_type`: `lua-resty-openidc` 1.8.0 always uses `code` and ignored it.
+- `introspection_cache_ignore`: a string that `lua-resty-openidc` read as true whatever its value, so introspection was never cached. Replaced by `introspection_cache_ttl`.
+
+### Added
+
+- The plugin caches provider data in `kong.cache` (per worker, then per node), with no nginx configuration. Before, it fetched the discovery document and, for bearer JWTs, the provider's keys on every request, because Kong declares none of `lua-resty-openidc`'s shared dicts. Measured with 4 workers and 20 requests: 1 discovery and 1 JWKS fetch instead of 20 each.
+  - `discovery_cache_ttl` (default 3600 s).
+  - `jwks_cache_ttl` (default 3600 s): signing keys, by key id. A key the provider removes keeps validating tokens until it expires.
+  - `jwks_refresh_min_interval` (default 30 s): a token signed with a key id missing from the cached keys refetches them at most once per interval per node. A new key works on its first token, and tokens with made-up key ids no longer make every request call the provider (before: one or two JWKS fetches per such request).
+  - `introspection_cache_ttl` (default 0, off): caches active introspection answers, never past the token's `exp`. Inactive answers and errors are never cached. A cached answer keeps a revoked token working for that long, so turn it on knowingly; 60 s is a reasonable value.
+  - `0` turns each cache off. In DB-less mode, loading a new configuration empties them.
+
 ## 1.4.0.5
 
 ### Security

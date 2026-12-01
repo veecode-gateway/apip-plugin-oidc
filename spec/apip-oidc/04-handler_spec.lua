@@ -21,7 +21,7 @@ describe("apip-oidc: (handler)", function()
 
     it("authenticates without userinfo", function()
       openidc.authenticate = function() return { id_token = { sub = "sub" } }, false end
-      mocks.access(handler, { disable_id_token_header = "yes" })
+      mocks.access(handler, { disable_id_token_header = true })
       assert.is_true(state.log_contains("calling authenticate"))
     end)
 
@@ -34,7 +34,7 @@ describe("apip-oidc: (handler)", function()
 
     it("sets no access token header without an access token", function()
       openidc.authenticate = function() return { id_token = { sub = "sub" } }, false end
-      mocks.access(handler, { disable_id_token_header = "yes", access_token_header_name = "X-Access-Token" })
+      mocks.access(handler, { disable_id_token_header = true, access_token_header_name = "X-Access-Token" })
       assert.is_nil(headers["X-Access-Token"])
     end)
 
@@ -42,7 +42,7 @@ describe("apip-oidc: (handler)", function()
       openidc.authenticate = function()
         return { id_token = { sub = "sub" }, access_token = "ACCESS_TOKEN" }, false
       end
-      mocks.access(handler, { access_token_header_name = "X-Access-Token", disable_id_token_header = "yes" })
+      mocks.access(handler, { access_token_header_name = "X-Access-Token", disable_id_token_header = true })
       assert.equal("ACCESS_TOKEN", headers["X-Access-Token"])
     end)
 
@@ -62,7 +62,7 @@ describe("apip-oidc: (handler)", function()
       openidc.authenticate = function()
         return { user = { sub = "sub", email = "ghost@localhost" }, id_token = { sub = "sub", aud = "aud123" } }, false
       end
-      mocks.access(handler, { disable_id_token_header = "yes", disable_userinfo_header = "yes",
+      mocks.access(handler, { disable_id_token_header = true, disable_userinfo_header = true,
                        header_names = { "X-Email", "X-Aud" }, header_claims = { "email", "aud" } })
       assert.equal("ghost@localhost", headers["X-Email"])
       assert.equal("aud123", headers["X-Aud"])
@@ -92,7 +92,7 @@ describe("apip-oidc: (handler)", function()
 
     it("accepts an ID token whose audience is a list", function()
       openidc.authenticate = function() return { id_token = { sub = "sub", aud = { "a", "b" } } }, nil end
-      mocks.access(handler, { disable_id_token_header = "yes" })
+      mocks.access(handler, { disable_id_token_header = true })
       assert.is_nil(ngx.status)
       assert.equal("sub", ngx.ctx.authenticated_credential.id)
     end)
@@ -125,7 +125,7 @@ describe("apip-oidc: (handler)", function()
 
     it("are removed when another plugin authenticated the request", function()
       kong.client.get_credential = function() return { consumer_id = "user" } end
-      mocks.access(handler, conf({ skip_already_auth_requests = "yes" }))
+      mocks.access(handler, conf({ skip_already_auth_requests = true }))
       assert.is_true(state.cleared["X-Userinfo"])
     end)
 
@@ -170,20 +170,20 @@ describe("apip-oidc: (handler)", function()
 
     it("shares the userinfo from the authorization code flow", function()
       openidc.authenticate = function() return { user = { sub = "u", roles = { "a" } }, id_token = { sub = "u" } }, nil end
-      mocks.access(handler, { disable_userinfo_header = "yes", disable_id_token_header = "yes", disable_access_token_header = "yes" })
+      mocks.access(handler, { disable_userinfo_header = true, disable_id_token_header = true, disable_access_token_header = true })
       assert.same({ "a" }, kong.ctx.shared.apip_oidc_userinfo.roles)
     end)
 
     it("falls back to the ID token without userinfo", function()
       openidc.authenticate = function() return { id_token = { sub = "u", roles = { "b" } } }, nil end
-      mocks.access(handler, { disable_userinfo_header = "yes", disable_id_token_header = "yes", disable_access_token_header = "yes" })
+      mocks.access(handler, { disable_userinfo_header = true, disable_id_token_header = true, disable_access_token_header = true })
       assert.same({ "b" }, kong.ctx.shared.apip_oidc_userinfo.roles)
     end)
 
     it("shares the introspection result", function()
       openidc.introspect = function() return { active = true, sub = "u", roles = { "c" } }, nil end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", disable_userinfo_header = "yes", disable_id_token_header = "yes", disable_access_token_header = "yes" })
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, disable_userinfo_header = true, disable_id_token_header = true, disable_access_token_header = true })
       assert.same({ "c" }, kong.ctx.shared.apip_oidc_userinfo.roles)
     end)
 
@@ -191,14 +191,14 @@ describe("apip-oidc: (handler)", function()
       mocks.bearer("xxx")
       openidc.get_discovery_doc = function() return { issuer = "i" } end
       openidc.bearer_jwt_verify = function() return { iss = "i", sub = "u", roles = { "d" } }, nil end
-      mocks.access(handler, { bearer_jwt_auth_enable = "yes", client_id = "a", disable_userinfo_header = "yes", disable_id_token_header = "yes", disable_access_token_header = "yes" })
+      mocks.access(handler, { bearer_jwt_auth_enable = true, client_id = "a", disable_userinfo_header = true, disable_id_token_header = true, disable_access_token_header = true })
       assert.same({ "d" }, kong.ctx.shared.apip_oidc_userinfo.roles)
     end)
 
     it("shares nothing when authentication fails", function()
       openidc.introspect = function() return {}, "invalid token" end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", realm = "kong" })
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, realm = "kong" })
       assert.is_nil(kong.ctx.shared.apip_oidc_userinfo)
     end)
   end)
@@ -209,14 +209,14 @@ describe("apip-oidc: (handler)", function()
       kong.client.get_credential = function() return { consumer_id = "user" } end
       local called
       openidc.authenticate = function() called = true; return nil, "error" end
-      mocks.access(handler, { skip_already_auth_requests = "yes" })
+      mocks.access(handler, { skip_already_auth_requests = true })
       assert.is_nil(called)
     end)
 
     it("authenticates a request without a credential", function()
       local called
       openidc.authenticate = function() called = true; return nil, "error" end
-      mocks.access(handler, { skip_already_auth_requests = "yes" })
+      mocks.access(handler, { skip_already_auth_requests = true })
       assert.is_true(called)
     end)
   end)
@@ -227,7 +227,7 @@ describe("apip-oidc: (handler)", function()
     it("introspects a bearer token without userinfo", function()
       openidc.introspect = function() return { active = true, sub = "sub" }, nil end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", disable_userinfo_header = "yes" })
+      mocks.access(handler, { introspection_endpoint = "x", disable_userinfo_header = true })
       assert.is_true(state.log_contains("introspect succeeded"))
     end)
 
@@ -249,7 +249,7 @@ describe("apip-oidc: (handler)", function()
     it("accepts a good token with bearer_only", function()
       openidc.introspect = function() return { active = true, sub = "sub" }, false end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", realm = "kong",
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, realm = "kong",
                        userinfo_header_name = "X-Userinfo" })
       assert.equal(USERINFO, headers["X-Userinfo"])
     end)
@@ -259,7 +259,7 @@ describe("apip-oidc: (handler)", function()
         openidc.introspect = function() return { active = active, sub = "sub" }, nil end
         mocks.bearer("xxx")
         ngx.status = nil
-        mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", realm = "kong" })
+        mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, realm = "kong" })
         assert.equal(401, ngx.status)
         assert.equal('Bearer realm="kong",error="invalid token"', ngx.header["WWW-Authenticate"])
       end
@@ -268,7 +268,7 @@ describe("apip-oidc: (handler)", function()
     it("rejects a bad token with bearer_only", function()
       openidc.introspect = function() return {}, "validation failed" end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", realm = "kong",
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, realm = "kong",
                        userinfo_header_name = "X-Userinfo" })
       assert.equal('Bearer realm="kong",error="validation failed"', ngx.header["WWW-Authenticate"])
       assert.equal(401, ngx.status)
@@ -278,8 +278,8 @@ describe("apip-oidc: (handler)", function()
     it("maps claims to headers with use_jwks", function()
       openidc.bearer_jwt_verify = function() return { foo = "bar" }, false end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", use_jwks = "yes",
-                       disable_userinfo_header = "yes",
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, use_jwks = true,
+                       disable_userinfo_header = true,
                        header_names = { "X-Foo", "present" }, header_claims = { "foo", "not" } })
       assert.equal("bar", headers["X-Foo"])
       assert.is_nil(headers["present"])
@@ -288,8 +288,8 @@ describe("apip-oidc: (handler)", function()
     it("sets no claim headers when names and claims differ in length", function()
       openidc.bearer_jwt_verify = function() return { foo = "bar" }, false end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", use_jwks = "yes",
-                       disable_userinfo_header = "yes",
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, use_jwks = true,
+                       disable_userinfo_header = true,
                        header_names = { "X-Foo" }, header_claims = { "foo", "incorrect" } })
       assert.is_nil(headers["X-Foo"])
     end)
@@ -297,24 +297,24 @@ describe("apip-oidc: (handler)", function()
     it("answers 403 when the token lacks the scope", function()
       openidc.bearer_jwt_verify = function() return { scope = "foo" }, false end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", use_jwks = "yes",
-                       userinfo_header_name = "X-Userinfo", validate_scope = "yes", scope = "bar" })
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, use_jwks = true,
+                       userinfo_header_name = "X-Userinfo", validate_scope = true, scope = "bar" })
       assert.equal(403, ngx.status)
     end)
 
     it("answers 403 when the token has no scope", function()
       openidc.bearer_jwt_verify = function() return { foo = "bar" }, false end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", use_jwks = "yes",
-                       userinfo_header_name = "X-Userinfo", validate_scope = "yes", scope = "bar" })
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, use_jwks = true,
+                       userinfo_header_name = "X-Userinfo", validate_scope = true, scope = "bar" })
       assert.equal(403, ngx.status)
     end)
 
     it("accepts a token with the scope", function()
       openidc.bearer_jwt_verify = function() return { scope = "foo bar" }, false end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", use_jwks = "yes",
-                       userinfo_header_name = "X-Userinfo", validate_scope = "yes", scope = "bar" })
+      mocks.access(handler, { introspection_endpoint = "x", bearer_only = true, use_jwks = true,
+                       userinfo_header_name = "X-Userinfo", validate_scope = true, scope = "bar" })
       assert.is_nil(ngx.status)
     end)
   end)
@@ -328,7 +328,7 @@ describe("apip-oidc: (handler)", function()
       openidc.bearer_jwt_verify = function()
         return { iss = "https://oidc", sub = "sub111", aud = "aud222", groups = { "users" } }, nil, "xxx"
       end
-      mocks.access(handler, { bearer_jwt_auth_enable = "yes", client_id = "aud222", groups_claim = "groups",
+      mocks.access(handler, { bearer_jwt_auth_enable = true, client_id = "aud222", groups_claim = "groups",
                        userinfo_header_name = "x-userinfo" })
       assert.equal("sub111", ngx.ctx.authenticated_credential.id)
       assert.same({ "users" }, kong.ctx.shared.authenticated_groups)
@@ -340,8 +340,8 @@ describe("apip-oidc: (handler)", function()
       openidc.get_discovery_doc = function(opts) seen[#seen + 1] = opts.ssl_verify; return { issuer = "i" } end
       openidc.bearer_jwt_verify = function(opts) seen[#seen + 1] = opts.ssl_verify; return nil, "x" end
       openidc.authenticate = function() return nil, "error" end
-      mocks.access(handler, { bearer_jwt_auth_enable = "yes", client_id = "a", ssl_verify = "yes" })
-      assert.same({ "yes", "yes" }, seen)
+      mocks.access(handler, { bearer_jwt_auth_enable = true, client_id = "a", ssl_verify = false })
+      assert.same({ "no", "no", "no" }, seen) -- discovery, verification, discovery for the code flow
     end)
 
     it("never uses openidc's jwt_verification cache", function()
@@ -350,8 +350,8 @@ describe("apip-oidc: (handler)", function()
       openidc.get_discovery_doc = function() return { issuer = "i" } end
       openidc.bearer_jwt_verify = function(opts) seen[#seen + 1] = opts.jwt_verification_cache_ignore; return nil, "x" end
       openidc.authenticate = function() return nil, "error" end
-      mocks.access(handler, { bearer_jwt_auth_enable = "yes", client_id = "a" })
-      mocks.access(handler, { introspection_endpoint = "x", use_jwks = "yes" })
+      mocks.access(handler, { bearer_jwt_auth_enable = true, client_id = "a" })
+      mocks.access(handler, { introspection_endpoint = "x", use_jwks = true })
       assert.same({ true, true }, seen)
     end)
 
@@ -361,7 +361,7 @@ describe("apip-oidc: (handler)", function()
       openidc.get_discovery_doc = function() return { issuer = "https://oidc" } end
       openidc.bearer_jwt_verify = function() return nil, "JWT expired" end
       openidc.authenticate = function() called = true; return nil, "error" end
-      mocks.access(handler, { bearer_jwt_auth_enable = "yes", client_id = "aud222" })
+      mocks.access(handler, { bearer_jwt_auth_enable = true, client_id = "aud222" })
       assert.is_true(called)
     end)
   end)
