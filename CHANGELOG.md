@@ -2,6 +2,13 @@
 
 All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.com/revomatico/kong-oidc), itself a fork of [nokia/kong-oidc](https://github.com/nokia/kong-oidc). Both upstreams are archived. This fork starts from revomatico's `v1.4.0-1` (commit `1b67d1a`); the handler `VERSION` stays upstream's `1.3.0`.
 
+## 1.4.0.7
+
+Documentation only; the code is unchanged since `1.4.0.6`.
+
+- The README is rewritten as the plugins' reference ([PDR-0008](https://github.com/veecode-gateway/apip-plugins/blob/main/docs/pdr/0008-plugin-documentation.md)), and a spec fails when a configuration field is missing from it.
+- Corrected: `X-Credential-Identifier` carries the `preferred_username` claim, not `sub`.
+
 ## 1.4.0.6
 
 **Breaking:** the configuration changes; no APIP release shipped an earlier version. Update a `1.4.0.5` configuration as follows. In DB mode, Kong does not revalidate stored plugin configurations, and a stored string `"no"` reads as true: delete and recreate every `apip-oidc` plugin rather than upgrading in place.
