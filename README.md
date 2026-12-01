@@ -84,6 +84,13 @@ export KONG_PLUGINS=bundled,apip-oidc,apip-oidc-acl
 | `config.scope` | `openid` | no | Scopes to request; must contain `openid` |
 | `config.ssl_verify` | `true` | no | Verify the provider's TLS certificate. Upstream defaulted to off |
 | `config.session_secret` | random | no | Base64 secret for the session cookie. The default is generated when the plugin is configured; set it yourself when several DB-less nodes serve the same logins. Accepts a vault reference |
+| `config.session_storage` | `cookie` | no | Where login sessions live. `cookie` keeps the whole session, tokens included, in the encrypted cookie: no server state, but logout cannot revoke a copied cookie, and large tokens split it into several cookies. `shm` keeps it in a `lua_shared_dict` on each node (declare it, for example `KONG_NGINX_HTTP_LUA_SHARED_DICT="apip_oidc_sessions 10m"`; a session then works only on the node that created it). `redis` keeps it in Redis, shared by every node. With `shm` and `redis` the cookie carries only a session id, and logout revokes it |
+| `config.session_shm_zone` | `sessions` | no | The `lua_shared_dict` for `session_storage = shm` |
+| `config.session_redis_host`, `config.session_redis_port` | `127.0.0.1`, `6379` | no | Redis for `session_storage = redis` |
+| `config.session_redis_username`, `config.session_redis_password` | | no | Redis ACL credentials; accept vault references |
+| `config.session_redis_database` | `0` | no | Redis database number |
+| `config.session_redis_prefix` | | no | Prefix for the session keys |
+| `config.session_redis_ssl`, `config.session_redis_ssl_verify`, `config.session_redis_server_name` | `false`, `true`, | no | TLS to Redis |
 | `config.timeout` | | no | Timeout of calls to the provider, in milliseconds |
 | `config.token_endpoint_auth_method` | `client_secret_post` | no | `client_secret_basic`, `client_secret_post` or `client_secret_jwt` |
 | `config.introspection_endpoint` | | no | Token introspection endpoint; bearer tokens are introspected when it is set |
