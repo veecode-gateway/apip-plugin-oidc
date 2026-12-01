@@ -74,41 +74,52 @@ export KONG_PLUGINS=bundled,apip-oidc,apip-oidc-acl
 
 ### Parameters
 
-| Parameter                                   | Default                                    | Required | description                                                                                                                                                                             |
-| ------------------------------------------- | ------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                                      |                                            | true     | plugin name, has to be `apip-oidc`                                                                                                                                                      |
-| `config.client_id`                          |                                            | true     | OIDC Client ID                                                                                                                                                                          |
-| `config.client_secret`                      |                                            | true     | OIDC Client secret                                                                                                                                                                      |
-| `config.discovery`                          | <https://.well-known/openid-configuration> | false    | OIDC Discovery Endpoint (`/.well-known/openid-configuration`)                                                                                                                           |
-| `config.scope`                              | openid                                     | false    | OAuth2 Token scope. To use OIDC it has to contains the `openid` scope                                                                                                                   |
-| `config.ssl_verify`                         | yes                                        | false    | Verify the OIDC Provider's TLS certificate (`yes` or `no`). Upstream defaulted to `no`                                                                                                  |
-| `config.session_secret`                     | random                                     | false    | Base64 secret for the session cookie. The default is generated when the plugin is configured; set it yourself when several DB-less nodes serve the same logins                          |
-| `config.introspection_endpoint`             |                                            | false    | Token introspection endpoint                                                                                                                                                            |
-| `config.timeout`                            |                                            | false    | OIDC endpoint calls timeout                                                                                                                                                             |
-| `config.introspection_endpoint_auth_method` | client_secret_basic                        | false    | Token introspection authentication method. `resty-openidc` supports `client_secret_(basic\|post)`                                                                                       |
-| `config.bearer_only`                        | no                                         | false    | Only introspect tokens without redirecting                                                                                                                                              |
-| `config.realm`                              | kong                                       | false    | Realm used in WWW-Authenticate response header                                                                                                                                          |
-| `config.logout_path`                        | /logout                                    | false    | Absolute path used to logout from the OIDC RP                                                                                                                                           |
-| `config.unauth_action`                      | auth                                       | false    | What action to take when unauthenticated <br> - `auth` to redirect to the login page and attempt (re)authenticatation,<br> - `deny` to stop with 401                                    |
-| `config.recovery_page_path`                 |                                            | false    | Path of a recovery page to redirect the user when error occurs (except 401). To not show any error, you can use '/' to redirect immediately home. The error will be logged server side. |
-| `config.ignore_auth_filters`                |                                            | false    | A comma-separated list of endpoints to bypass authentication for                                                                                                                        |
-| `config.redirect_uri`                       |                                            | false    | A relative or absolute URI the OP will redirect to after successful authentication                                                                                                      |
-| `config.userinfo_header_name`               | `X-Userinfo`                               | false    | The name of the HTTP header to use when passing the UserInfo to the upstream server                                                                                                     |
-| `config.id_token_header_name`               | `X-ID-Token`                               | false    | The name of the HTTP header to use when passing the ID Token to the upstream server                                                                                                     |
-| `config.access_token_header_name`           | `X-Access-Token`                           | false    | The name of the HTTP header to use when passing the Access Token to the upstream server                                                                                                 |
-| `config.access_token_as_bearer`             | no                                         | false    | Whether or not the access token should be passed as a Bearer token                                                                                                                      |
-| `config.disable_userinfo_header`            | no                                         | false    | Disable passing the Userinfo to the upstream server                                                                                                                                     |
-| `config.disable_id_token_header`            | no                                         | false    | Disable passing the ID Token to the upstream server                                                                                                                                     |
-| `config.disable_access_token_header`        | no                                         | false    | Disable passing the Access Token to the upstream server                                                                                                                                 |
-| `config.groups_claim`                       | groups                                     | false    | Name of the claim in the token to get groups from                                                                                                                                       |
-| `config.skip_already_auth_requests`         | no                                         | false    | Ignore requests where credentials have already been set by a higher priority plugin such as basic-auth                                                                                  |
-| `config.bearer_jwt_auth_enable`             | no                                         | false    | Authenticate based on JWT (ID) token provided in Authorization (Bearer) header. Checks iss, sub, aud, exp, iat (as in ID token). `config.discovery` must be defined to discover JWKS    |
-| `config.bearer_jwt_auth_allowed_auds`       |                                            | false    | List of JWT token `aud` values allowed when validating JWT token in Authorization header. If not provided, uses value from `config.client_id`                                           |
-| `config.bearer_jwt_auth_signing_algs`       | [ 'RS256' ]                                | false    | List of allowed signing algorithms for Authorization header JWT token validation. Must match to OIDC provider and `resty-openidc` supported algorithms                                  |
-| `config.header_names`                       |                                            | false    | List of custom upstream HTTP headers to be added based on claims. Must have same number of elements as `config.header_claims`. Example: `[ 'x-oidc-email', 'x-oidc-email-verified' ]`   |
-| `config.header_claims`                      |                                            | false    | List of claims to be used as source for custom upstream headers. Claims are sourced from Userinfo, ID Token, Bearer JWT, Introspection, depending on auth method.  Use only claims containing simple string values. Example: `[ 'email', 'email_verified'` |
-| `config.http_proxy` || false | http proxy url |
-| `config.https_proxy` || false | https proxy url (only supports url format __http__://proxy and not __https__://proxy) |
+| Parameter | Default | Required | Description |
+| --- | --- | --- | --- |
+| `name` | | yes | Plugin name, `apip-oidc` |
+| `config.client_id` | | yes | OIDC client ID |
+| `config.client_secret` | | yes | OIDC client secret. Accepts a vault reference such as `{vault://env/oidc-client-secret}` |
+| `config.discovery` | | yes | The provider's discovery URL (`.../.well-known/openid-configuration`) |
+| `config.redirect_uri` | | when `unauth_action` is `auth` and `bearer_only` is false | Where the provider sends the browser back after login: a path (`/callback`, on the same host) or an `http(s)` URL. The path must reach a route where `apip-oidc` runs, and must be registered with the provider |
+| `config.scope` | `openid` | no | Scopes to request; must contain `openid` |
+| `config.ssl_verify` | `true` | no | Verify the provider's TLS certificate. Upstream defaulted to off |
+| `config.session_secret` | random | no | Base64 secret for the session cookie. The default is generated when the plugin is configured; set it yourself when several DB-less nodes serve the same logins. Accepts a vault reference |
+| `config.timeout` | | no | Timeout of calls to the provider, in milliseconds |
+| `config.token_endpoint_auth_method` | `client_secret_post` | no | `client_secret_basic`, `client_secret_post` or `client_secret_jwt` |
+| `config.introspection_endpoint` | | no | Token introspection endpoint; bearer tokens are introspected when it is set |
+| `config.introspection_endpoint_auth_method` | | no | `client_secret_basic`, `client_secret_post` or `client_secret_jwt` |
+| `config.introspection_cache_ttl` | `0` | no | Seconds to cache an active introspection answer, never past the token's `exp`; `0` turns the cache off. A cached answer keeps a revoked token working that long; `60` is a reasonable value when the provider is slow or rate-limited |
+| `config.discovery_cache_ttl` | `3600` | no | Seconds to cache the discovery document per node; `0` turns the cache off |
+| `config.jwks_cache_ttl` | `3600` | no | Seconds to cache the provider's signing keys per node. A key the provider removes keeps validating tokens until then, or for as long as the provider cannot be reached. `0` turns the cache off |
+| `config.jwks_refresh_min_interval` | `30` | no | A bearer JWT signed with a key that is not in the cached set refetches the keys at most once per this many seconds per node, whether or not the fetch succeeds. A new key works on its first token unless the keys were fetched less than this long ago, and unknown key ids cannot make every request call the provider |
+| `config.bearer_only` | `false` | no | Only validate bearer tokens; never redirect to the provider |
+| `config.validate_scope` | `false` | no | With introspection or `use_jwks`, require `config.scope` in the token's `scope` (403 otherwise) |
+| `config.use_jwks` | `false` | no | With `introspection_endpoint`, verify bearer tokens as JWTs against the provider's keys instead of introspecting them |
+| `config.realm` | `kong` | no | Realm in the `WWW-Authenticate` header |
+| `config.logout_path` | `/logout` | no | Path that logs the user out |
+| `config.redirect_after_logout_uri` | `/` | no | Where to send the user after logout |
+| `config.redirect_after_logout_with_id_token_hint` | `false` | no | Add `id_token_hint` to the logout redirect |
+| `config.post_logout_redirect_uri` | | no | `post_logout_redirect_uri` sent to the provider's end-session endpoint |
+| `config.revoke_tokens_on_logout` | `false` | no | Revoke the tokens at the provider on logout |
+| `config.unauth_action` | `auth` | no | Without a session: `auth` redirects to the provider, `deny` answers 401 |
+| `config.recovery_page_path` | | no | Where to redirect when authentication fails with an error other than 401 |
+| `config.filters`, `config.ignore_auth_filters` | | no | Comma-separated Lua patterns of paths that skip authentication |
+| `config.userinfo_header_name` | `X-USERINFO` | no | Upstream header carrying the userinfo (base64 JSON) |
+| `config.id_token_header_name` | `X-ID-Token` | no | Upstream header carrying the ID token claims (base64 JSON) |
+| `config.access_token_header_name` | `X-Access-Token` | no | Upstream header carrying the access token |
+| `config.access_token_as_bearer` | `false` | no | Send the access token as `Bearer <token>` |
+| `config.disable_userinfo_header` | `false` | no | Do not send the userinfo header |
+| `config.disable_id_token_header` | `false` | no | Do not send the ID token header |
+| `config.disable_access_token_header` | `false` | no | Do not send the access token header |
+| `config.groups_claim` | `groups` | no | Claim whose value goes to `kong.ctx.shared.authenticated_groups` |
+| `config.skip_already_auth_requests` | `false` | no | Skip requests a higher-priority plugin already authenticated |
+| `config.bearer_jwt_auth_enable` | `false` | no | Accept a JWT in the `Authorization: Bearer` header, verified against the provider's keys; checks `iss`, `sub`, `aud`, `exp` and `iat` |
+| `config.bearer_jwt_auth_allowed_auds` | `client_id` | no | `aud` values a bearer JWT may carry |
+| `config.bearer_jwt_auth_signing_algs` | `[ "RS256" ]` | no | Signing algorithms accepted for bearer JWTs |
+| `config.header_names`, `config.header_claims` | `[]` | no | Upstream headers to set from claims, pairwise; both lists must have the same length |
+| `config.http_proxy`, `config.https_proxy` | | no | Proxy for calls to the provider (`https_proxy` takes an `http://` proxy URL) |
+
+Flags are booleans (`true`/`false`); before `1.4.0.6` they were the strings `"yes"` and `"no"`.
 
 ### Enabling apip-oidc
 
@@ -120,7 +131,7 @@ Host: localhost:8001
 Content-Type: application/x-www-form-urlencoded
 Cache-Control: no-cache
 
-name=apip-oidc&config.client_id=kong-oidc&config.client_secret=29d98bf7-168c-4874-b8e9-9ba5e7382fa0&config.discovery=https%3A%2F%2F<oidc_provider>%2F.well-known%2Fopenid-configuration
+name=apip-oidc&config.client_id=kong-oidc&config.client_secret=29d98bf7-168c-4874-b8e9-9ba5e7382fa0&config.discovery=https%3A%2F%2F<oidc_provider>%2F.well-known%2Fopenid-configuration&config.redirect_uri=%2Fcallback
 ```
 
 To enable the plugin globally:
@@ -131,7 +142,7 @@ Host: localhost:8001
 Content-Type: application/x-www-form-urlencoded
 Cache-Control: no-cache
 
-name=apip-oidc&config.client_id=kong-oidc&config.client_secret=29d98bf7-168c-4874-b8e9-9ba5e7382fa0&config.discovery=https%3A%2F%2F<oidc_provider>%2F.well-known%2Fopenid-configuration
+name=apip-oidc&config.client_id=kong-oidc&config.client_secret=29d98bf7-168c-4874-b8e9-9ba5e7382fa0&config.discovery=https%3A%2F%2F<oidc_provider>%2F.well-known%2Fopenid-configuration&config.redirect_uri=%2Fcallback
 ```
 
 A successful response:
@@ -148,11 +159,11 @@ Server: kong/0.11.0
 {
     "created_at": 1508871239797,
     "config": {
-        "response_type": "code",
         "client_id": "kong-oidc",
         "discovery": "https://<oidc_provider>/.well-known/openid-configuration",
         "scope": "openid",
-        "ssl_verify": "yes",
+        "redirect_uri": "/callback",
+        "ssl_verify": true,
         "client_secret": "29d98bf7-168c-4874-b8e9-9ba5e7382fa0",
         "token_endpoint_auth_method": "client_secret_post"
     },
@@ -230,7 +241,7 @@ To pass the access token to the upstream server as a normal Bearer token, config
 | Key                                    | Value           |
 | -------------------------------------- | --------------- |
 | `config.access_token_header_name`      | `Authorization` |
-| `config.access_token_as_bearer`        | `yes`           |
+| `config.access_token_as_bearer`        | `true`          |
 
 ## apip-oidc-acl
 

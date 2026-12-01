@@ -16,8 +16,9 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
         bp.plugins:insert { name = "apip-oidc", route = { id = r.id }, config = {
           client_id = provider.CLIENT_ID,
           client_secret = provider.CLIENT_SECRET,
+          redirect_uri = "/cb",
           discovery = provider.DISCOVERY,
-          bearer_jwt_auth_enable = "yes",
+          bearer_jwt_auth_enable = true,
           unauth_action = "deny",
         } }
         bp.plugins:insert { name = "apip-oidc-acl", route = { id = r.id }, config = acl_config }

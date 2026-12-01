@@ -1,7 +1,8 @@
--- Key rotation, unknown key ids and the jwt_verification cache, with
--- lua-resty-openidc's shared dicts absent and declared. Runs against two
--- fake providers served by Kong's http_mock, whose JWKS the spec rewrites
--- between requests. Tokens are signed here.
+-- Key rotation, unknown key ids and cross-route checks for bearer JWTs, whose
+-- keys apip-oidc caches in kong.cache. Declaring lua-resty-openidc's shared
+-- dicts must change nothing. Runs against two fake providers served by Kong's
+-- http_mock, whose JWKS the spec rewrites between requests. Tokens are signed
+-- here.
 local helpers = require "spec.helpers"
 local http_mock = require "spec.helpers.http_mock"
 local pkey = require "resty.openssl.pkey"
@@ -20,12 +21,9 @@ local P2 = "http://127.0.0.1:" .. PORT .. "/p2"
 local JWKS_FILES = { p1 = os.tmpname(), p2 = os.tmpname() }
 
 local VARIANTS = {
-  { name = "dicts absent", conf = {}, cached = false },
-  { name = "dicts declared", cached = true, conf = {
+  { name = "dicts absent", conf = {} },
+  { name = "dicts declared", conf = {
     nginx_http_lua_shared_dict = table.concat(DICTS, " 1m; lua_shared_dict ") .. " 1m",
-  } },
-  { name = "discovery and jwks dicts only", cached = true, conf = {
-    nginx_http_lua_shared_dict = "discovery 1m; lua_shared_dict jwks 1m",
   } },
 }
 
@@ -136,20 +134,24 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       assert(mock:start())
 
       local bp = helpers.get_db_utils(strategy == "off" and "postgres" or strategy, nil, { PLUGIN_NAME })
-      local function route(host, discovery, auds)
+      local function route(host, discovery, auds, extra)
         local r = bp.routes:insert({ hosts = { host } })
-        bp.plugins:insert { name = PLUGIN_NAME, route = { id = r.id }, config = {
+        local config = {
           client_id = "kong",
           client_secret = "secret",
           discovery = discovery .. "/.well-known/openid-configuration",
-          bearer_jwt_auth_enable = "yes",
+          bearer_jwt_auth_enable = true,
           bearer_jwt_auth_allowed_auds = auds,
           unauth_action = "deny",
-        } }
+        }
+        for k, v in pairs(extra or {}) do config[k] = v end
+        bp.plugins:insert { name = PLUGIN_NAME, route = { id = r.id }, config = config }
       end
-      route("a.test", P1, { "kong" })
+      -- Routes on one provider share its cached keys.
+      route("a.test", P1, { "kong" }, { jwks_refresh_min_interval = 1 })
+      route("default.test", P1, { "kong" })
       route("other-aud.test", P1, { "other" })
-      route("other-provider.test", P2, { "kong" })
+      route("other-provider.test", P2, { "kong" }, { jwks_cache_ttl = 2 })
 
       local conf = {
         database   = strategy,
@@ -169,36 +171,65 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
 
     after_each(function()
       publish("p1", KEYS.a)
+      publish("p2", KEYS.c)
     end)
 
 
     it("accepts a token signed with a key added after the JWKS was cached", function()
       assert.equal(200, get("a.test", token(KEYS.a, P1)))
       publish("p1", KEYS.a, KEYS.b)
+      ngx.sleep(1.1) -- a.test's jwks_refresh_min_interval
       mock:clean()
       assert.equal(200, get("a.test", token(KEYS.b, P1)))
-      report(label("first token with a new kid"), count(mock))
+      local counts = count(mock)
+      report(label("first token with a new kid"), counts)
+      assert.equal(1, counts["p1 jwks"])
+      assert.is_nil(counts["p1 discovery"])
     end)
 
-    it("keeps accepting a key removed from the JWKS only while its PEM is cached", function()
-      assert.equal(200, get("a.test", token(KEYS.a, P1)))
-      publish("p1", KEYS.b)
+    it("keeps accepting a removed key until jwks_cache_ttl, then refuses it", function()
+      assert.equal(200, get("other-provider.test", token(KEYS.c, P2)))
+      publish("p2", KEYS.b)
       mock:clean()
-      local status = get("a.test", token(KEYS.a, P1))
+      local status = get("other-provider.test", token(KEYS.c, P2))
       report(label("token signed with a removed key, status " .. status), count(mock))
-      assert.equal(variant.cached and 200 or 401, status)
+      assert.equal(200, status)
+      assert.same({}, count(mock))
+
+      ngx.sleep(2.1) -- other-provider.test's jwks_cache_ttl
+      assert.equal(401, get("other-provider.test", token(KEYS.c, P2)))
+      assert.equal(1, count(mock)["p2 jwks"])
     end)
 
-    it("fetches the JWKS for every token with an unknown kid", function()
+    it("fetches the JWKS at most once per jwks_refresh_min_interval for unknown kids", function()
       local stranger = new_key("unknown")
-      assert.equal(200, get("a.test", token(KEYS.a, P1)))
+      assert.equal(200, get("default.test", token(KEYS.a, P1)))
       mock:clean()
       for i = 1, N do
-        assert.equal(401, get("a.test", token(stranger, P1, "unknown-" .. i)))
+        assert.equal(401, get("default.test", token(stranger, P1, "unknown-" .. i)))
       end
       local counts = count(mock)
       report(label(N .. " tokens with unknown kids"), counts)
-      assert.equal(variant.cached and N or 2 * N, counts["p1 jwks"])
+      assert.is_true((counts["p1 jwks"] or 0) <= 1)
+      assert.is_nil(counts["p1 discovery"])
+    end)
+
+    it("fetches the JWKS at most once per jwks_refresh_min_interval while the fetch fails", function()
+      local stranger = new_key("unknown")
+      assert.equal(200, get("a.test", token(KEYS.a, P1)))
+      local fd = assert(io.open(JWKS_FILES.p1, "w"))
+      assert(fd:write("not json"))
+      assert(fd:close())
+      ngx.sleep(1.1) -- a.test's jwks_refresh_min_interval
+      mock:clean()
+      for i = 1, N do
+        assert.equal(401, get("a.test", token(stranger, P1, "failing-" .. i)))
+      end
+      local counts = count(mock)
+      report(label(N .. " tokens with unknown kids, JWKS failing"), counts)
+      assert.equal(1, counts["p1 jwks"])
+      -- the cached keys still work
+      assert.equal(200, get("a.test", token(KEYS.a, P1)))
     end)
 
     -- openidc 1.8.0's jwt_verification cache would answer for any route; the

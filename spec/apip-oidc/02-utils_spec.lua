@@ -4,28 +4,14 @@ local mocks = require "spec.fixtures.oidc_mocks"
 
 describe("apip-oidc: (utils)", function()
 
-  it("builds the redirect URI from the request path", function()
-    local fake_ngx = {
-      var = { request_uri = "/path?some=stuff" },
-      req = { get_uri_args = function() return nil end },
-    }
-    assert.equal("/path/", utils.get_redirect_uri(fake_ngx))
-
-    fake_ngx.var.request_uri = "/long/path/"
-    assert.equal("/long/path", utils.get_redirect_uri(fake_ngx))
-
-    fake_ngx.req.get_uri_args = function() return { code = 1 } end
-    assert.equal("/long/path/", utils.get_redirect_uri(fake_ngx))
-  end)
-
   it("maps the plugin config to lua-resty-openidc options", function()
     local opts = utils.get_options({
       client_id = 1,
       client_secret = 2,
       discovery = "d",
       scope = "openid",
-      response_type = "code",
-      ssl_verify = "no",
+      redirect_uri = "/cb",
+      ssl_verify = false,
       token_endpoint_auth_method = "client_secret_post",
       introspection_endpoint_auth_method = "client_secret_basic",
       filters = "pattern1,pattern2,pattern3",
@@ -34,21 +20,22 @@ describe("apip-oidc: (utils)", function()
       userinfo_header_name = "X-UI",
       id_token_header_name = "X-ID",
       access_token_header_name = "Authorization",
-      access_token_as_bearer = "yes",
-      disable_userinfo_header = "yes",
-      disable_id_token_header = "yes",
-      disable_access_token_header = "yes",
-    }, { var = { request_uri = "/path" }, req = { get_uri_args = function() return nil end } })
+      access_token_as_bearer = true,
+      disable_userinfo_header = true,
+      disable_id_token_header = true,
+      disable_access_token_header = true,
+    })
 
     assert.equal(1, opts.client_id)
     assert.equal(2, opts.client_secret)
     assert.equal("d", opts.discovery)
     assert.equal("openid", opts.scope)
-    assert.equal("code", opts.response_type)
     assert.equal("no", opts.ssl_verify)
     assert.equal("client_secret_post", opts.token_endpoint_auth_method)
     assert.equal("client_secret_basic", opts.introspection_endpoint_auth_method)
-    assert.equal("/path/", opts.redirect_uri)
+    assert.equal("/cb", opts.redirect_uri)
+    assert.is_true(opts.jwt_verification_cache_ignore)
+    assert.is_true(opts.introspection_cache_ignore)
     assert.equal("/logout", opts.logout_path)
     assert.equal("/login", opts.redirect_after_logout_uri)
     assert.equal("X-UI", opts.userinfo_header_name)

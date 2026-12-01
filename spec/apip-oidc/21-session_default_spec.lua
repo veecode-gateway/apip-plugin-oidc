@@ -31,6 +31,7 @@ services:
       config:
         client_id: %s
         client_secret: %s
+        redirect_uri: /cb
         discovery: %s
 ]], helpers.mock_upstream_host, helpers.mock_upstream_port, HOST, PLUGIN_NAME,
     provider.CLIENT_ID, provider.CLIENT_SECRET, provider.DISCOVERY)))
@@ -49,6 +50,7 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
         bp.plugins:insert { name = PLUGIN_NAME, route = { id = route.id }, config = {
           client_id = provider.CLIENT_ID,
           client_secret = provider.CLIENT_SECRET,
+          redirect_uri = "/cb",
           discovery = provider.DISCOVERY,
         } }
       end

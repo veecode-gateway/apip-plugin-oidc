@@ -9,321 +9,107 @@ local function random_session_secret()
   return ngx.encode_base64(get_rand_bytes(32, true))
 end
 
+-- lua-resty-openidc 1.8.0's client authentication methods, less
+-- private_key_jwt, which needs a private key the plugin does not take.
+local AUTH_METHODS = { "client_secret_basic", "client_secret_post", "client_secret_jwt" }
+
+local function flag(default)
+  return { type = "boolean", required = true, default = default }
+end
+
+local function ttl(default)
+  return { type = "integer", required = true, default = default, between = { 0, 86400 } }
+end
+
+local function redirect_uri(value)
+  if value:sub(1, 1) == "/" or value:match("^https?://[^/]") then
+    return true
+  end
+  return nil, "must be a path starting with / or an http(s) URL"
+end
+
+local function base64(value)
+  if ngx.decode_base64(value) then
+    return true
+  end
+  return nil, "must be base64-encoded"
+end
+
+
 return {
   name = "apip-oidc",
   fields = {
-    {
-      -- this plugin will only be applied to Services or Routes
-      consumer = typedefs.no_consumer
-    },
-    {
-      -- this plugin will only run within Nginx HTTP module
-      protocols = typedefs.protocols_http
-    },
+    { consumer = typedefs.no_consumer },
+    { protocols = typedefs.protocols_http },
     {
       config = {
         type = "record",
         fields = {
-          {
-            client_id = {
-              type = "string",
-              required = true
-            }
-          },
-          {
-            client_secret = {
-              type = "string",
-              required = true
-            }
-          },
-          {
-            discovery = {
-              type = "string",
-              required = true,
-              default = "https://.well-known/openid-configuration"
-            }
-          },
-          {
-            introspection_endpoint = {
-              type = "string",
-              required = false
-            }
-          },
-          {
-            introspection_endpoint_auth_method = {
-              type = "string",
-              required = false
-            }
-          },
-          {
-            introspection_cache_ignore = {
-              type = "string",
-              required = true,
-              default = "no"
-            }
-          },
-          {
-            timeout = {
-              type = "number",
-              required = false
-            }
-          },
-          {
-            bearer_only = {
-              type = "string",
-              required = true,
-              default = "no"
-            }
-          },
-          {
-            realm = {
-              type = "string",
-              required = true,
-              default = "kong"
-            }
-          },
-          {
-            redirect_uri = {
-              type = "string"
-            }
-          },
-          {
-            scope = {
-              type = "string",
-              required = true,
-              default = "openid"
-            }
-          },
-          {
-            validate_scope = {
-              type = "string",
-              required = true,
-              default = "no"
-            }
-          },
-          {
-            response_type = {
-              type = "string",
-              required = true,
-              default = "code"
-            }
-          },
-          {
-            ssl_verify = {
-              type = "string",
-              required = true,
-              default = "yes"
-            }
-          },
-          {
-            use_jwks = {
-              type = "string",
-              required = true,
-              default = "no"
-            }
-          },
-          {
-            token_endpoint_auth_method = {
-              type = "string",
-              required = true,
-              default = "client_secret_post"
-            }
-          },
-          {
-            session_secret = {
-              type = "string",
-              required = false,
-              default = random_session_secret(),
-              custom_validator = function(value)
-                if ngx.decode_base64(value) then
-                  return true
-                end
-                return nil, "must be base64-encoded"
-              end
-            }
-          },
-          {
-            recovery_page_path = {
-              type = "string"
-            }
-          },
-          {
-            logout_path = {
-              type = "string",
-              required = false,
-              default = "/logout"
-            }
-          },
-          {
-            redirect_after_logout_uri = {
-              type = "string",
-              required = false,
-              default = "/"
-            }
-          },
-          {
-            redirect_after_logout_with_id_token_hint = {
-              type = "string",
-              required = false,
-              default = "no"
-            }
-          },
-          {
-            post_logout_redirect_uri = {
-              type = "string",
-              required = false
-            }
-          },
-          {
-            unauth_action = {
-              type = "string",
-              required = false,
-              default = "auth"
-            }
-          },
-          {
-            filters = {
-              type = "string"
-            }
-          },
-          {
-            ignore_auth_filters = {
-              type = "string",
-              required = false
-            }
-          },
-          {
-            userinfo_header_name = {
-              type = "string",
-              required = false,
-              default = "X-USERINFO"
-            }
-          },
-          {
-            id_token_header_name = {
-              type = "string",
-              required = false,
-              default = "X-ID-Token"
-            }
-          },
-          {
-            access_token_header_name = {
-              type = "string",
-              required = false,
-              default = "X-Access-Token"
-            }
-          },
-          {
-            access_token_as_bearer = {
-              type = "string",
-              required = false,
-              default = "no"
-            }
-          },
-          {
-            disable_userinfo_header = {
-              type = "string",
-              required = false,
-              default = "no"
-            }
-          },
-          {
-            disable_id_token_header = {
-              type = "string",
-              required = false,
-              default = "no"
-            }
-          },
-          {
-            disable_access_token_header = {
-              type = "string",
-              required = false,
-              default = "no"
-            }
-          },
-          {
-            revoke_tokens_on_logout = {
-              type = "string",
-              required = false,
-              default = "no"
-            }
-          },
-          {
-            groups_claim = {
-              type = "string",
-              required = false,
-              default = "groups"
-            }
-          },
-          {
-            skip_already_auth_requests = {
-              type = "string",
-              required = false,
-              default = "no"
-            }
-          },
-          {
-            bearer_jwt_auth_enable = {
-              type = "string",
-              required = false,
-              default = "no"
-            }
-          },
-          {
-            bearer_jwt_auth_allowed_auds = {
-              type = "array",
-              required = false,
-              elements = {
-                type = "string"
-              },
-            }
-          },
-          {
-            bearer_jwt_auth_signing_algs = {
-              type = "array",
-              required = true,
-              elements = {
-                type = "string"
-              },
-              default = {
-                "RS256"
-              }
-            }
-          },
-          {
-            header_names = {
-              type = "array",
-              required = true,
-              elements = {
-                type = "string"
-              },
-              default = {}
-            }
-          },
-          {
-            header_claims = {
-              type = "array",
-              required = true,
-              elements = {
-                type = "string"
-              },
-              default = {}
-            }
-          },
-          {
-            http_proxy = {
-              type = "string",
-              required = false
-            }
-          },
-          {
-            https_proxy = {
-              type = "string",
-              required = false
-            }
-          }
-        }
-      }
-    }
-  }
+          { client_id = { type = "string", required = true } },
+          { client_secret = { type = "string", required = true, referenceable = true } },
+          { discovery = { type = "string", required = true } },
+          { introspection_endpoint = { type = "string" } },
+          { introspection_endpoint_auth_method = { type = "string", one_of = AUTH_METHODS } },
+          { introspection_cache_ttl = ttl(0) },
+          { discovery_cache_ttl = ttl(3600) },
+          { jwks_cache_ttl = ttl(3600) },
+          { jwks_refresh_min_interval = ttl(30) },
+          { timeout = { type = "number" } },
+          { bearer_only = flag(false) },
+          { realm = { type = "string", required = true, default = "kong" } },
+          { redirect_uri = { type = "string", custom_validator = redirect_uri } },
+          { scope = { type = "string", required = true, default = "openid" } },
+          { validate_scope = flag(false) },
+          { ssl_verify = flag(true) },
+          { use_jwks = flag(false) },
+          { token_endpoint_auth_method = { type = "string", required = true, default = "client_secret_post",
+                                           one_of = AUTH_METHODS } },
+          { session_secret = { type = "string", required = false, default = random_session_secret(),
+                               referenceable = true, custom_validator = base64 } },
+          { recovery_page_path = { type = "string" } },
+          { logout_path = { type = "string", default = "/logout" } },
+          { redirect_after_logout_uri = { type = "string", default = "/" } },
+          { redirect_after_logout_with_id_token_hint = flag(false) },
+          { post_logout_redirect_uri = { type = "string" } },
+          { unauth_action = { type = "string", required = true, default = "auth", one_of = { "auth", "deny" } } },
+          { filters = { type = "string" } },
+          { ignore_auth_filters = { type = "string" } },
+          { userinfo_header_name = { type = "string", default = "X-USERINFO" } },
+          { id_token_header_name = { type = "string", default = "X-ID-Token" } },
+          { access_token_header_name = { type = "string", default = "X-Access-Token" } },
+          { access_token_as_bearer = flag(false) },
+          { disable_userinfo_header = flag(false) },
+          { disable_id_token_header = flag(false) },
+          { disable_access_token_header = flag(false) },
+          { revoke_tokens_on_logout = flag(false) },
+          { groups_claim = { type = "string", default = "groups" } },
+          { skip_already_auth_requests = flag(false) },
+          { bearer_jwt_auth_enable = flag(false) },
+          { bearer_jwt_auth_allowed_auds = { type = "array", elements = { type = "string" } } },
+          { bearer_jwt_auth_signing_algs = { type = "array", required = true, elements = { type = "string" },
+                                             default = { "RS256" } } },
+          { header_names = { type = "array", required = true, elements = { type = "string" }, default = {} } },
+          { header_claims = { type = "array", required = true, elements = { type = "string" }, default = {} } },
+          { http_proxy = { type = "string" } },
+          { https_proxy = { type = "string" } },
+        },
+      },
+    },
+  },
+  entity_checks = {
+    -- The plugin starts a login only when unauth_action is auth and the route
+    -- is not bearer_only; openidc then needs the callback.
+    { custom_entity_check = {
+        field_sources = { "config.unauth_action", "config.bearer_only", "config.redirect_uri" },
+        run_with_missing_fields = true,
+        fn = function(entity)
+          local conf = entity.config
+          local uri = conf.redirect_uri
+          if conf.unauth_action == "auth" and not conf.bearer_only and (uri == nil or uri == ngx.null) then
+            return nil, "redirect_uri is required when unauth_action is auth and bearer_only is false"
+          end
+          return true
+        end,
+    } },
+  },
 }

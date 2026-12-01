@@ -34,10 +34,11 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
         local oidc_config = {
           client_id = "kong",
           client_secret = "secret",
+          redirect_uri = "/cb",
           discovery = "https://idp.invalid/.well-known/openid-configuration",
           introspection_endpoint = kong_url .. introspect_path,
           introspection_endpoint_auth_method = "client_secret_post",
-          bearer_only = "yes",
+          bearer_only = true,
         }
         for k, val in pairs(oidc_extra or {}) do oidc_config[k] = val end
         bp.plugins:insert { name = OIDC, route = { id = route.id }, config = oidc_config }
