@@ -83,6 +83,20 @@ describe("apip-oidc: (handler)", function()
       assert.equal(401, ngx.status)
     end)
 
+    it("answers 401 for an ID token whose audience is neither a string nor a list", function()
+      openidc.authenticate = function() return { id_token = { sub = "sub", aud = 42 } }, nil end
+      mocks.access(handler, {})
+      assert.equal(401, ngx.status)
+      assert.is_nil(ngx.ctx.authenticated_credential)
+    end)
+
+    it("accepts an ID token whose audience is a list", function()
+      openidc.authenticate = function() return { id_token = { sub = "sub", aud = { "a", "b" } } }, nil end
+      mocks.access(handler, { disable_id_token_header = "yes" })
+      assert.is_nil(ngx.status)
+      assert.equal("sub", ngx.ctx.authenticated_credential.id)
+    end)
+
     it("redirects to the recovery page when authentication fails", function()
       openidc.authenticate = function() return nil, "boom" end
       mocks.access(handler, { recovery_page_path = "/recover" })
@@ -211,14 +225,14 @@ describe("apip-oidc: (handler)", function()
   describe("introspection", function()
 
     it("introspects a bearer token without userinfo", function()
-      openidc.introspect = function() return false, false end
+      openidc.introspect = function() return { active = true, sub = "sub" }, nil end
       mocks.bearer("xxx")
-      mocks.access(handler, { introspection_endpoint = "x" })
+      mocks.access(handler, { introspection_endpoint = "x", disable_userinfo_header = "yes" })
       assert.is_true(state.log_contains("introspect succeeded"))
     end)
 
     it("sets the userinfo header from the introspection result", function()
-      openidc.introspect = function() return { sub = "sub" }, nil end
+      openidc.introspect = function() return { active = true, sub = "sub" }, nil end
       mocks.bearer("xxx")
       mocks.access(handler, { introspection_endpoint = "x", userinfo_header_name = "X-Userinfo" })
       assert.is_true(state.log_contains("introspect succeeded"))
@@ -233,11 +247,22 @@ describe("apip-oidc: (handler)", function()
     end)
 
     it("accepts a good token with bearer_only", function()
-      openidc.introspect = function() return { sub = "sub" }, false end
+      openidc.introspect = function() return { active = true, sub = "sub" }, false end
       mocks.bearer("xxx")
       mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", realm = "kong",
                        userinfo_header_name = "X-Userinfo" })
       assert.equal(USERINFO, headers["X-Userinfo"])
+    end)
+
+    it("rejects an answer whose active claim is not the boolean true", function()
+      for _, active in ipairs({ "false", 1, "true" }) do
+        openidc.introspect = function() return { active = active, sub = "sub" }, nil end
+        mocks.bearer("xxx")
+        ngx.status = nil
+        mocks.access(handler, { introspection_endpoint = "x", bearer_only = "yes", realm = "kong" })
+        assert.equal(401, ngx.status)
+        assert.equal('Bearer realm="kong",error="invalid token"', ngx.header["WWW-Authenticate"])
+      end
     end)
 
     it("rejects a bad token with bearer_only", function()
@@ -317,6 +342,17 @@ describe("apip-oidc: (handler)", function()
       openidc.authenticate = function() return nil, "error" end
       mocks.access(handler, { bearer_jwt_auth_enable = "yes", client_id = "a", ssl_verify = "yes" })
       assert.same({ "yes", "yes" }, seen)
+    end)
+
+    it("never uses openidc's jwt_verification cache", function()
+      mocks.bearer("xxx")
+      local seen = {}
+      openidc.get_discovery_doc = function() return { issuer = "i" } end
+      openidc.bearer_jwt_verify = function(opts) seen[#seen + 1] = opts.jwt_verification_cache_ignore; return nil, "x" end
+      openidc.authenticate = function() return nil, "error" end
+      mocks.access(handler, { bearer_jwt_auth_enable = "yes", client_id = "a" })
+      mocks.access(handler, { introspection_endpoint = "x", use_jwks = "yes" })
+      assert.same({ true, true }, seen)
     end)
 
     it("falls back to the authorization code flow when the JWT is invalid", function()

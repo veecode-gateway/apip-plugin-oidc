@@ -2,6 +2,18 @@
 
 All changes to the VeeCode APIP fork of [revomatico/kong-oidc](https://github.com/revomatico/kong-oidc), itself a fork of [nokia/kong-oidc](https://github.com/nokia/kong-oidc). Both upstreams are archived. This fork starts from revomatico's `v1.4.0-1` (commit `1b67d1a`); the handler `VERSION` stays upstream's `1.3.0`.
 
+## 1.4.0.5
+
+### Security
+
+Mitigations for security fixes in `lua-resty-openidc` 1.9.x that 1.8.0 lacks; the plugin cannot move to 1.9.x until Kong's own library pins move.
+
+- `apip-oidc` never uses openidc's `jwt_verification` cache. On 1.8.0 a hit in that cache skips the signature and the plugin's audience and issuer checks, and its key names neither, so with a `lua_shared_dict jwt_verification` declared, a token accepted on one route passed every other `apip-oidc` route, including routes for another audience or another provider. Kong declares no such dict, so only operators who added it were exposed.
+- `apip-oidc` rejects an introspection answer whose `active` claim is not the boolean `true`. openidc 1.8.0 accepted any truthy value, such as the string `"false"`.
+- `apip-oidc` rejects an ID token whose `aud` is neither a string nor a list, with a 401. openidc 1.8.0 accepted other types without comparing them with `client_id`.
+
+The other 1.9.x fixes do not apply: 1.8.0 has no DPoP support, and the logout and revocation-store fixes concern server-side session storage, which the plugin does not configure.
+
 ## 1.4.0.4
 
 ### Security

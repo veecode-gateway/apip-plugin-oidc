@@ -20,11 +20,11 @@ local P2 = "http://127.0.0.1:" .. PORT .. "/p2"
 local JWKS_FILES = { p1 = os.tmpname(), p2 = os.tmpname() }
 
 local VARIANTS = {
-  { name = "dicts absent", conf = {}, cached = false, jwt_cached = false },
-  { name = "dicts declared", cached = true, jwt_cached = true, conf = {
+  { name = "dicts absent", conf = {}, cached = false },
+  { name = "dicts declared", cached = true, conf = {
     nginx_http_lua_shared_dict = table.concat(DICTS, " 1m; lua_shared_dict ") .. " 1m",
   } },
-  { name = "discovery and jwks dicts only", cached = true, jwt_cached = false, conf = {
+  { name = "discovery and jwks dicts only", cached = true, conf = {
     nginx_http_lua_shared_dict = "discovery 1m; lua_shared_dict jwks 1m",
   } },
 }
@@ -201,15 +201,17 @@ for _, strategy in helpers.all_strategies() do if strategy ~= "cassandra" then
       assert.equal(variant.cached and N or 2 * N, counts["p1 jwks"])
     end)
 
-    it("checks audience and provider on every request, unless the jwt_verification cache answers", function()
+    -- openidc 1.8.0's jwt_verification cache would answer for any route; the
+    -- plugin turns it off.
+    it("checks audience and provider on every request, whatever dicts are declared", function()
       local t = token(KEYS.a, P1)
       assert.equal(200, get("a.test", t))
       local other_aud = get("other-aud.test", t)
       local other_provider = get("other-provider.test", t)
       print(string.format("[jwt_verification] %s: same token on a route with another audience: %d,"
         .. " on a route with another provider: %d", label("cross-route"), other_aud, other_provider))
-      assert.equal(variant.jwt_cached and 200 or 401, other_aud)
-      assert.equal(variant.jwt_cached and 200 or 401, other_provider)
+      assert.equal(401, other_aud)
+      assert.equal(401, other_provider)
     end)
   end)
   end
